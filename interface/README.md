@@ -25,11 +25,14 @@ The interface uses only the standard library: no `pip install` needed.
 
 ## 3. Register in JetBrains Air
 
-1. In Air's AI chat use **Add Custom Agent**, or create `~/.jetbrains/acp.json` yourself.
+1. Open Air's `acp.json`: agent picker → **Manage Agents** → **Edit acp.json**.
+   The **Air app** keeps it in its own settings folder (macOS:
+   `~/Library/Application Support/JetBrains/Air/acp.json`); `~/.jetbrains/acp.json` is only read by
+   the Air plugin inside other JetBrains IDEs.
 2. Copy the `"Change Judge"` entry from [`config/acp.json.example`](../config/acp.json.example)
    into it and replace both `/ABS/PATH/TO/...` with **absolute** paths
    (Windows: `...\\.venv\\Scripts\\python.exe`, double backslashes in JSON).
-3. Make sure the file is valid JSON, then **restart the IDE**.
+3. Make sure the file is valid JSON, then **quit and reopen Air** (it reads the agent list at start).
 4. Open the AI chat, pick **Change Judge**, type a message or `/watch`.
 5. Agent missing or silent? Use **Get ACP Logs** in Air and check `data/logs/agent.log`.
 
@@ -48,8 +51,10 @@ The interface uses only the standard library: no `pip install` needed.
 * Text streams in as the agent works; each tool call shows with its status.
 * Each verdict is a short card: 🔴 THEIRS / 🟡 UNEXPLAINED / 🟢 OURS, the reason,
   evidence (hunk + text), sources (file § section · MITRE ID), matched notes, recommended action.
-* Before any revert, an **Approve / Reject** prompt with the before/after diff.
-  Stop or no answer = Reject. Both the request and the answer go to the audit log.
+* Before any revert, a prompt with the before/after diff: **Approve**, **Keep as is (keep watching)**
+  or **Reject and stop**. Air cancels the whole turn after a Reject, which ends `/watch`; use
+  *Keep as is* to leave the file alone and go on watching. Stop or no answer = rejected.
+  Every request and answer goes to the audit log once.
 * `/watch` keeps the turn open and streams alerts until **Stop**.
 
 ## For the other teams

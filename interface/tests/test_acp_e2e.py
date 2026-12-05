@@ -84,12 +84,23 @@ class AcpEndToEnd(unittest.TestCase):
         self.assertIn("Reverted", s["text"])
         perm = s["permissions"][0]
         self.assertEqual(perm["toolCall"]["content"][0]["type"], "diff")
-        self.assertEqual({o["optionId"] for o in perm["options"]}, {"approve", "reject"})
+        self.assertEqual({o["optionId"] for o in perm["options"]}, {"approve", "keep", "reject"})
 
     def test_reject_keeps_file(self):
         s = run("What happened?", "reject")
         self.assertIn("Kept", s["text"])
         self.assertNotIn("Reverted:", s["text"])
+
+    def test_keep_as_is_rejects_without_ending_the_turn(self):
+        # Air cancels the turn after a reject_once answer; "keep" is allow-kind so /watch survives
+        s = run("What happened?", "keep")
+        self.assertEqual(s["result"]["stopReason"], "end_turn")
+        self.assertIn("Kept", s["text"])
+        self.assertNotIn("Reverted:", s["text"])
+        keep = next(o for o in s["permissions"][0]["options"] if o["optionId"] == "keep")
+        self.assertEqual(keep["kind"], "allow_once")
+        self.assertTrue(any("Kept as is" in json.dumps(u, ensure_ascii=False) for u in s["updates"]
+                            if u.get("sessionUpdate") == "tool_call_update"))
 
     def test_watch_stops_on_cancel(self):
         s = run("/watch", cancel_after=1.5)

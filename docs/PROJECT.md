@@ -93,8 +93,10 @@ Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Event translation:** brain events become `session/update` messages. Tool calls show with their status, and a verdict
   plus its alert becomes one card (`render.py`): 🔴/🟡/🟢, reason, evidence, sources (`file § section · MITRE ID`),
   matched notes and recommended action.
-- **Permission gate:** the proposed change is shown as a diff, then `session/request_permission` asks Approve or Reject.
-  Stop, Reject or a 10-minute timeout all count as **Reject**. Request and answer are both written to the audit log.
+- **Permission gate:** the proposed change is shown as a diff, then `session/request_permission` asks
+  Approve, Keep as is (keep watching) or Reject and stop. Air cancels the turn after a Reject, so *Keep as is*
+  is how the operator leaves a file alone without ending `/watch`. Stop, Keep, Reject or a 10-minute timeout
+  all leave the file unchanged. Each request and answer is written to the audit log once.
 - Swappable brain (`AGENT_BRAIN`): `mock` replays the recorded demo, `real` uses `brain/api.py`, `echo` repeats the message.
 
 ### 4.2 Sensing (P2): `sensing/`
@@ -209,8 +211,9 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
    Options: `--poll` (if file events misbehave), `--rebaseline` (take the current files as known-good),
    `--config <file>`, `--force`.
 3. **Register the agent in Air.** Copy the `"Change Judge"` entry from `config/acp.json.example` into
-   `~/.jetbrains/acp.json` (or use **Add Custom Agent**). Use absolute paths, and set `"AGENT_BRAIN": "real"` in `env`.
-   Then restart the IDE.
+   Air's `acp.json` (in Air: agent picker → **Manage Agents** → **Edit acp.json**; on macOS
+   `~/Library/Application Support/JetBrains/Air/acp.json`. `~/.jetbrains/acp.json` is only for the Air plugin in
+   other JetBrains IDEs). Use absolute paths, and set `"AGENT_BRAIN": "real"` in `env`. Then quit and reopen Air.
 4. In Air's AI chat pick **Change Judge** and type `/watch`.
 
 ### 7.2 Talking to the agent in Air
@@ -225,7 +228,8 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 | any other question | Free chat: the agent answers using the knowledge and sensing tools |
 | `/report` | Not implemented yet |
 
-For each verdict the agent first shows the before/after diff and waits for **Approve** or **Reject**.
+For each verdict the agent first shows the before/after diff and waits for **Approve**, **Keep as is** or
+**Reject and stop** (Air ends the turn after a Reject, so in `/watch` use *Keep as is* to go on watching).
 
 ### 7.3 Without the IDE
 
@@ -346,7 +350,7 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 
 | Symptom | Fix |
 |---|---|
-| Agent missing or silent in Air | Check that `acp.json` is valid JSON with absolute paths, then restart the IDE. Use **Get ACP Logs** and read `data/logs/agent.log` |
+| Agent missing or silent in Air | Check that Air's own `acp.json` (Manage Agents → Edit acp.json, not `~/.jetbrains/acp.json`) is valid JSON with absolute paths, then quit and reopen Air. Use **Get ACP Logs** and read `data/logs/agent.log` |
 | Air shows the recorded demo instead of real verdicts | Set `"AGENT_BRAIN": "real"` in the `env` block of `acp.json` |
 | "Local model unavailable" | Ollama is not running or the model is not pulled: run `start_ollama.ps1` or `ollama pull qwen3.5:4b` |
 | Verdicts are very slow | Check `ollama ps`: the PROCESSOR column should show GPU. Use `start_ollama.ps1`, keep `num_ctx` at 4096 |

@@ -23,6 +23,14 @@ log = logging.getLogger("acp")
 
 PROTOCOL_VERSION = 1
 PERMISSION_TIMEOUT_S = 600  # unanswered approval counts as "rejected"
+# Air answers "Reject" (kind reject_once) and then cancels the whole turn, which would end
+# /watch. "Keep as is" is an allow-kind option, so Air lets the turn go on; we treat it as
+# a rejection: nothing is changed.
+PERMISSION_OPTIONS = [
+    {"optionId": "approve", "name": "Approve", "kind": "allow_once"},
+    {"optionId": "keep", "name": "Keep as is (keep watching)", "kind": "allow_once"},
+    {"optionId": "reject", "name": "Reject and stop", "kind": "reject_once"},
+]
 
 
 def load_config() -> dict:
@@ -227,16 +235,18 @@ class AcpAgent:
         }
         # Show the proposed change in the chat, then ask.
         await self._update(session, {"sessionUpdate": "tool_call", **tool_call})
-        audit("agent", "permission_requested", {"request_id": request_id, "action": action})
+        # The real brain logs permissions itself (with the change_id); log them here only for
+        # brains that do not, so every request and answer is in the audit log exactly once.
+        own_audit = not getattr(self.brain, "audits_permissions", False)
+        if own_audit:
+            audit("agent", "permission_requested", {"request_id": request_id, "action": action})
 
         answer = "rejected"
+        kept = False  # "Keep as is": rejected, but the turn (and /watch) goes on
         ask = asyncio.ensure_future(self.conn.request("session/request_permission", {
             "sessionId": session.id,
             "toolCall": tool_call,
-            "options": [
-                {"optionId": "approve", "name": "Approve", "kind": "allow_once"},
-                {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
-            ],
+            "options": PERMISSION_OPTIONS,
         }))
         stop = asyncio.ensure_future(session.cancelled.wait())
         try:
@@ -246,6 +256,8 @@ class AcpAgent:
                 outcome = (ask.result() or {}).get("outcome", {})
                 if outcome.get("outcome") == "selected" and outcome.get("optionId") == "approve":
                     answer = "approved"
+                elif outcome.get("outcome") == "selected" and outcome.get("optionId") == "keep":
+                    kept = True
             elif ask in done:
                 log.warning("permission request failed: %s", ask.exception())
         finally:
@@ -254,12 +266,14 @@ class AcpAgent:
                 ask.cancel()  # Stop pressed or timeout: counts as rejected
 
         log.info("permission %s -> %s", request_id, answer)
-        audit("operator", "permission_answered", {"request_id": request_id, "action": action, "answer": answer})
+        if own_audit:
+            audit("operator", "permission_answered", {"request_id": request_id, "action": action, "answer": answer})
         await self._update(session, {
             "sessionUpdate": "tool_call_update",
             "toolCallId": call_id,
-            "status": "completed" if answer == "approved" else "failed",
+            "status": "completed" if answer == "approved" or kept else "failed",
             "content": content + [_text_content("✅ Approved by operator" if answer == "approved"
+                                                else "↩️ Kept as is — nothing was changed" if kept
                                                 else "⛔ Rejected — nothing was changed")],
         })
         return answer

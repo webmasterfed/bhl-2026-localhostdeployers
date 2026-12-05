@@ -22,7 +22,8 @@ downloads MITRE ATT&CK and builds the knowledge index. After this, **no network 
 
 1. Start Ollama (`ollama serve`, if it is not already running as a service).
 2. Start the watcher in a terminal: `.venv\Scripts\python -m sensing.watcher`
-3. Register the agent in JetBrains Air: copy `config/acp.json.example` to `~/.jetbrains/acp.json`
+3. Register the agent in JetBrains Air: copy the entry from `config/acp.json.example` into Air's `acp.json`
+   (in Air: agent picker → Manage Agents → Edit acp.json; macOS: `~/Library/Application Support/JetBrains/Air/acp.json`)
    and fix the paths. Set `"AGENT_BRAIN": "real"` in its `env` block (the default `mock` only replays a recorded demo).
    Air then starts `python run_agent.py` over stdio.
 4. In Air's agent chat type `/watch`. The agent now streams alerts and asks for approval before any revert.

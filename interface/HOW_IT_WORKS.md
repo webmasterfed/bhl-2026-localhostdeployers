@@ -33,7 +33,7 @@ JetBrains Air ──stdin──▶ run_agent.py ──▶ jsonrpc.py ──▶ a
 | `audit.py` | 7 | Writes permission decisions to P2's audit log (stub until P2 merges). |
 | `tests/` | — | Unit tests for cards + end-to-end ACP tests. |
 | `README.md` | 9 | How to connect Air. |
-| `../config/acp.json.example` | 9 | What to paste into `~/.jetbrains/acp.json`. |
+| `../config/acp.json.example` | 9 | What to paste into Air's `acp.json` (Manage Agents → Edit acp.json). |
 
 ## Part 1 — `run_agent.py`: keep stdout clean
 
@@ -104,8 +104,10 @@ The verdict is held for a moment because only the alert knows the file path.
 
 **Permission gate (`AcpAgent._ask_permission`).** Shows the proposed change as a
 tool call with a diff, then sends `session/request_permission` with
-Approve/Reject and waits. Whichever comes first wins: the answer, Stop, or a
-10-minute timeout. Only "Approve" counts as approved. Both the question and the
-answer go to the audit log.
+Approve / Keep as is / Reject and stop, and waits. Whichever comes first wins: the
+answer, Stop, or a 10-minute timeout. Only "Approve" counts as approved. "Keep as is"
+is an allow-kind option on purpose: Air cancels the whole turn after a reject-kind
+answer, which would end `/watch`. The question and the answer go to the audit log
+once (here, unless the brain sets `audits_permissions`, as the real brain does).
 
 **Verdict card (`render.py`).** Pure functions, no I/O, so they are easy to test.

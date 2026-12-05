@@ -26,6 +26,10 @@ _STATUS = re.compile(r"what('s| has| have)? changed|what changed|recent changes|
 
 
 class Brain:
+    # offer_action writes permission_requested / permission_answered itself; the interface
+    # checks this flag so each permission is logged once, not twice.
+    audits_permissions = True
+
     def __init__(self, config: dict | None = None, llm=None, registry: Registry | None = None):
         self.config = {**load_config(), **(config or {})}
         self.llm = llm or OllamaClient(self.config)
@@ -285,11 +289,15 @@ class Brain:
             last_hb = time.monotonic()
             last_pending = None                 # heartbeat is sent only when the pending count changes
             while not cancelled.is_set():
+                busy = False
                 try:
-                    res = await self._call(self._tool, "list_pending_changes", limit=10)
+                    # One change at a time: list_pending_changes hands out encrypted files first,
+                    # so a ransomware hit never waits behind a batch of slow verdicts.
+                    res = await self._call(self._tool, "list_pending_changes", limit=1)
                     for c in res.get("changes", []):
                         if cancelled.is_set():
                             break
+                        busy = True
                         await self.judge_and_act(c["change_id"], emit, ask_permission)
                 except asyncio.CancelledError:
                     raise
@@ -303,6 +311,8 @@ class Brain:
                     if pending != last_pending:
                         last_pending = pending
                         await emit({"type": "text", "text": f"👁 watching — {pending} pending\n"})
+                if busy:
+                    continue  # more may be waiting: ask again at once
                 try:
                     await asyncio.wait_for(cancelled.wait(), timeout=self.poll_seconds)
                 except asyncio.TimeoutError:
