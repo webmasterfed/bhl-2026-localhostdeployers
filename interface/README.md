@@ -49,7 +49,7 @@ The interface uses only the standard library: no `pip install` needed.
 ## What the operator sees
 
 * Text streams in as the agent works; each tool call shows with its status.
-* Each verdict is a short card: 🔴 THEIRS / 🟡 UNEXPLAINED / 🟢 OURS, the reason,
+* Each verdict is a short card: 🔴 DANGEROUS / 🟡 REVIEW / 🟢 SAFE, the reason,
   evidence (hunk + text), sources (file § section · MITRE ID), matched notes, recommended action.
 * Before any revert, a prompt with the before/after diff: **Approve**, **Keep as is (keep watching)**
   or **Reject and stop**. Air cancels the whole turn after a Reject, which ends `/watch`; use

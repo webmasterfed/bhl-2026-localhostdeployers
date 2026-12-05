@@ -30,7 +30,7 @@ async def emit(e: dict) -> None:
     elif t == "verdict":
         v = e["verdict"]
         print(f"\n  VERDICT {v['verdict_id']} {v['verdict']} ({v['confidence']}) — {v['reason']}")
-        print(f"    action: {v['recommended_action']}  notes: {v['matched_note_ids']}  "
+        print(f"    action: {v['recommended_action']}  by: {v.get('decided_by')} ({v.get('classifier_score')})  "
               f"sources: {[s['technique_id'] or s['section'] for s in v['sources']]}", flush=True)
     elif t == "alert":
         print(f"\n{ICON.get(e['level'], '')} ALERT {e['title']} ({e['verdict_id']})\n", flush=True)

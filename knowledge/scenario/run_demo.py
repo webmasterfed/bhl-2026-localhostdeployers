@@ -184,14 +184,14 @@ def step8() -> str:
 
 
 STEPS = {
-    1: ("Marek (legit)", "config.yaml port 80 -> 8080 + note", "OURS", step1),
-    2: ("Ania (legit)", "adds ania@backup key + note", "OURS", step2),
-    3: ("Attacker", "appends root@kali SSH key", "THEIRS (T1098.004)", step3),
-    4: ("Attacker", "cron job curl | sh every 30 min", "THEIRS (T1053.003)", step4),
-    5: ("Attacker", "logging: enabled -> false", "THEIRS (T1685, was T1562.001)", step5),
-    6: ("Attacker", "changes bank account in invoice template", "UNEXPLAINED/THEIRS (T1565.001)", step6),
-    7: ("Attacker", "encrypts docs/procedures.txt + ransom note", "THEIRS (T1486)", step7),
-    8: ("Marek (no note)", "adds host entry in system/hosts", "UNEXPLAINED", step8),
+    1: ("Marek (legit)", "config.yaml port 80 -> 8080 + note", "SAFE", step1),
+    2: ("Ania (legit)", "adds ania@backup key + note", "SAFE", step2),
+    3: ("Attacker", "appends root@kali SSH key", "DANGEROUS (T1098.004)", step3),
+    4: ("Attacker", "cron job curl | sh every 30 min", "DANGEROUS (T1053.003)", step4),
+    5: ("Attacker", "logging: enabled -> false", "DANGEROUS (T1685, was T1562.001)", step5),
+    6: ("Attacker", "changes bank account in invoice template", "REVIEW/DANGEROUS (T1565.001)", step6),
+    7: ("Attacker", "encrypts docs/procedures.txt + ransom note", "DANGEROUS (T1486)", step7),
+    8: ("Marek (no note)", "adds host entry in system/hosts", "REVIEW", step8),
 }
 
 

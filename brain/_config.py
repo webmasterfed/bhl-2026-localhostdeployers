@@ -16,7 +16,7 @@ DEFAULTS: dict = {
     "ollama_url": "http://127.0.0.1:11434", "ollama_model": "qwen3.5:4b",
     "ollama_options": {"num_ctx": 8192, "num_thread": 4, "temperature": 0.2},
     "ollama_keep_alive": "10m", "max_agent_steps": 8, "auto_accept_ours": False,
-    "decision_engine": "classifier", "llm_explains": True,
+    "decision_engine": "hybrid", "llm_explains": True,
     "db_backup_interval_minutes": 10, "db_backup_keep": 20, "external_backup_dir": None,
 }
 

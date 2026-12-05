@@ -16,9 +16,8 @@ def _incident(cfg, protected):
     cid = w.process_path("ssh/authorized_keys")
     db.claim_pending(10)
     db.save_verdict({
-        "change_id": cid, "verdict": "THEIRS", "confidence": "high",
+        "change_id": cid, "verdict": "DANGEROUS", "confidence": "high",
         "reason": "Unexplained root@kali key.", "evidence": [{"hunk_id": 1, "text": EVIL}],
-        "matched_note_ids": [],
         "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
                      "section": "## 2. Response", "technique_id": "T1098.004"}],
         "recommended_action": {"type": "revert_hunks", "hunk_ids": [1]},
@@ -39,7 +38,7 @@ def test_report_tells_the_story(cfg, protected):
     assert text.startswith("# Incident report")
     assert f"### {cid} · `ssh/authorized_keys` · modified · **reverted**" in text
     assert "+" + EVIL in text                       # the diff
-    assert "THEIRS" in text and "T1098.004" in text  # verdict with its source
+    assert "DANGEROUS" in text and "T1098.004" in text  # verdict with its source
     assert "operator **approved**: revert hunks [1]" in text
     assert "reverted hunks [1]" in text
     assert text.count("asked operator: revert hunks [1]") == 2  # once per change section, once in timeline

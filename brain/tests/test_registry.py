@@ -41,22 +41,19 @@ def test_unknown_tool_and_error_status():
     assert events[-1]["status"] == "failed"
 
 
-def test_context_tracks_sources_and_notes():
+def test_context_tracks_sources():
     reg, ctx, _, emit = mk()
-    run(reg.dispatch("get_change_notes", {"path": "ssh/authorized_keys"}, ctx, emit))
     run(reg.dispatch("search_playbooks", {"query": "ssh key"}, ctx, emit))
-    assert ctx.seen_notes == {"note_2"} and ("knowledge/data/runbooks/persistence-ssh-keys.md", "## 2. Response") in ctx.seen_sources
+    assert ("knowledge/data/runbooks/persistence-ssh-keys.md", "## 2. Response") in ctx.seen_sources
 
 
 def test_submit_verdict_injects_change_id_and_validates():
     reg, ctx, events, emit = mk()
     run(reg.dispatch("get_change", {"change_id": "chg_12"}, ctx, emit))
-    run(reg.dispatch("get_change_notes", {}, ctx, emit))
     run(reg.dispatch("search_playbooks", {"query": "ssh"}, ctx, emit))
     ctx.change_id = "chg_12"
     kali = ctx.changes["chg_12"]["hunks"][1]["lines"][2]["text"]
-    good = {"verdict": "THEIRS", "confidence": "high", "reason": "x", "evidence": [{"hunk_id": 2, "text": kali}],
-            "matched_note_ids": ["note_2"],
+    good = {"verdict": "DANGEROUS", "confidence": "high", "reason": "x", "evidence": [{"hunk_id": 2, "text": kali}],
             "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md", "section": "## 2. Response"}],
             "recommended_action": {"type": "revert_hunks", "hunk_ids": [2]}, "change_id": "WRONG"}
     bad = dict(good, evidence=[{"hunk_id": 2, "text": "made up"}])
@@ -90,11 +87,9 @@ def test_tool_list_options():
 def test_evidence_line_reference_is_resolved_from_full_change():
     reg, ctx, events, emit = mk()
     run(reg.dispatch("get_change", {"change_id": "chg_12"}, ctx, emit))
-    run(reg.dispatch("get_change_notes", {}, ctx, emit))
     run(reg.dispatch("search_playbooks", {"query": "ssh"}, ctx, emit))
     ctx.change_id = "chg_12"
-    v = {"verdict": "THEIRS", "confidence": "high", "reason": "x", "evidence": [{"hunk_id": 2, "line": 3}],
-         "matched_note_ids": ["note_2"],
+    v = {"verdict": "DANGEROUS", "confidence": "high", "reason": "x", "evidence": [{"hunk_id": 2, "line": 3}],
          "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md", "section": "## 2. Response"}],
          "recommended_action": {"type": "revert_hunks", "hunk_ids": [2]}}
     r = run(reg.dispatch("submit_verdict", v, ctx, emit))

@@ -1,6 +1,6 @@
 import copy
 
-from brain.validate import forced_unexplained, validate_verdict
+from brain.validate import forced_review, normalise, validate_verdict
 
 KALI = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDexample root@kali"
 ANIA = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample ania@backup"
@@ -15,20 +15,19 @@ CHANGE = {
     ],
 }
 SOURCES = {("knowledge/data/runbooks/persistence-ssh-keys.md", "## 2. Response")}
-NOTES = {"note_2"}
 
 GOOD = {
-    "verdict": "THEIRS", "confidence": "high", "reason": "unexplained key",
+    "verdict": "DANGEROUS", "confidence": "high", "reason": "unexplained key",
     "evidence": [{"hunk_id": 2, "text": KALI}],
-    "matched_note_ids": ["note_2"],
     "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
                  "section": "## 2. Response", "technique_id": "T1098.004"}],
     "recommended_action": {"type": "revert_hunks", "hunk_ids": [2]},
+    "decided_by": "agent", "classifier_score": 0.5,
 }
 
 
-def check(v):
-    return validate_verdict(v, CHANGE, SOURCES, NOTES)
+def check(v, change=CHANGE, **kw):
+    return validate_verdict(v, change, SOURCES, **kw)
 
 
 def mod(**kw):
@@ -55,14 +54,13 @@ def test_evidence_in_wrong_hunk():
     assert any("not found verbatim" in e for e in errs)
 
 
+def test_evidence_hunk_must_exist():
+    assert any("does not exist" in e for e in check(mod(evidence=[{"hunk_id": 9, "text": KALI}])))
+
+
 def test_fake_source():
     errs = check(mod(sources=[{"source_file": "knowledge/data/made-up.md", "section": "## 1"}]))
     assert any("not returned" in e for e in errs)
-
-
-def test_fake_note():
-    errs = check(mod(matched_note_ids=["note_99"]))
-    assert any("note_99" in e for e in errs)
 
 
 def test_bad_hunk_id():
@@ -74,29 +72,39 @@ def test_revert_needs_hunks():
     assert check(mod(recommended_action={"type": "revert_hunks", "hunk_ids": []}))
 
 
-def test_theirs_without_source():
-    errs = check(mod(sources=[]))
-    assert any("THEIRS requires" in e for e in errs)
+def test_dangerous_needs_source_and_evidence():
+    assert any("DANGEROUS requires at least one source" in e for e in check(mod(sources=[])))
+    assert any("DANGEROUS requires at least one evidence" in e for e in check(mod(evidence=[])))
 
 
-def test_ours_without_note():
-    errs = check(mod(verdict="OURS", matched_note_ids=[], sources=[],
-                     recommended_action={"type": "accept"}))
-    assert any("OURS requires" in e for e in errs)
+def test_dangerous_without_hunks_needs_no_evidence():      # encrypted / binary file: nothing to quote
+    nohunks = {"change_id": "chg_15", "path": "x.db", "hunks": []}
+    v = mod(evidence=[], recommended_action={"type": "restore_file"}, decided_by="rules")
+    assert check(v, nohunks) == []
 
 
-def test_ours_with_note_ok():
-    assert check(mod(verdict="OURS", sources=[], recommended_action={"type": "accept"})) == []
+def test_safe_from_agent_needs_evidence_but_classifier_safe_does_not():
+    safe = mod(verdict="SAFE", sources=[], evidence=[], recommended_action={"type": "accept"})
+    assert any("SAFE requires" in e for e in check(safe))
+    assert check({**safe, "decided_by": "classifier", "classifier_score": 0.02}) == []
+    assert check({**safe, "evidence": [{"hunk_id": 1, "text": ANIA}]}) == []
+
+
+def test_change_notes_play_no_part():
+    # a verdict carrying note ids is not an error and not needed
+    assert check(mod(matched_note_ids=["note_99"])) == []
 
 
 def test_bad_enums():
-    errs = check(mod(verdict="MAYBE", confidence="sure", recommended_action={"type": "nuke"}))
-    assert len(errs) >= 3
+    errs = check(mod(verdict="OURS", confidence="sure", recommended_action={"type": "nuke"}, decided_by="oracle",
+                     classifier_score=7))
+    assert len(errs) >= 5
 
 
-def test_forced_unexplained_shape():
-    f = forced_unexplained("chg_1", ["x"])
-    assert f["verdict"] == "UNEXPLAINED" and f["recommended_action"] == {"type": "ask_human"}
+def test_forced_review_shape():
+    f = forced_review("chg_1", ["x"])
+    assert f["verdict"] == "REVIEW" and f["recommended_action"] == {"type": "ask_human"}
+    assert f["decided_by"] == "rules" and f["classifier_score"] is None
 
 
 def test_fragment_evidence_accepted_but_short_or_fake_rejected():
@@ -107,12 +115,9 @@ def test_fragment_evidence_accepted_but_short_or_fake_rejected():
     assert check(mod(evidence=[{"hunk_id": 2, "text": "root@kali2"}]))                 # not in the line
 
 
-def test_ours_rejected_when_a_hunk_is_not_covered_by_the_matched_notes():
-    note_texts = {"note_2": "added backup user key"}              # explains ania@backup only
-    ours = mod(verdict="OURS", sources=[], recommended_action={"type": "accept"},
-               evidence=[{"hunk_id": 1, "text": ANIA}])
-    # hunk 2 adds root@kali, which note_2 does not cover -> the model's OURS is overruled
-    errs = validate_verdict(ours, CHANGE, SOURCES, NOTES, note_texts)
-    assert any("OURS is wrong" in e and "2" in e for e in errs)
-    # without note texts the check is skipped (older callers)
-    assert validate_verdict(ours, CHANGE, SOURCES, NOTES) == []
+def test_normalise_worst_hunk_wins():
+    v = mod(verdict="REVIEW", sources=[], recommended_action={"type": "ask_human"},
+            hunk_verdicts=[{"hunk_id": 1, "verdict": "SAFE"}, {"hunk_id": 2, "verdict": "DANGEROUS"}])
+    n = normalise(v, CHANGE)
+    assert n["verdict"] == "DANGEROUS" and n["recommended_action"] == {"type": "revert_hunks", "hunk_ids": [2]}
+    assert "hunk_verdicts" not in n

@@ -67,19 +67,28 @@ def predict_change(change: dict, model: LogReg | None = None) -> dict:
     hunks = []
     for hs in features.change_samples(change):
         best = None
-        for _i, text, feats in hs["lines"]:
+        lines = []
+        for li, text, feats in hs["lines"]:
             p = model.proba(feats)
             pm = 1.0 - p[b]
+            ltop = max((i for i in range(len(p)) if i != b), key=lambda i: p[i])
+            lines.append({"line": None if li is None else li + 1, "text": text, "p_malicious": round(pm, 4), "technique": model.classes[ltop],
+                          "p_technique": round(p[ltop], 4)})
             if best is None or pm > best[0]:
                 best = (pm, p, text, feats)
         pm, p, text, feats = best
         top = max((i for i in range(len(p)) if i != b), key=lambda i: p[i])
+        ranked = sorted(range(len(p)), key=lambda i: p[i], reverse=True)
+        ru = ranked[1]                      # second most likely class overall (may be 'benign')
         malicious = pm >= 0.5
         hunks.append({
             "hunk_id": hs["hunk_id"], "p_malicious": round(pm, 4),
             "technique": model.classes[top], "p_technique": round(p[top], 4),
             "label": LABELS.get(model.classes[top], model.classes[top]),
             "evidence": text or None,
+            "lines": lines,
+            "runner_up": {"class": model.classes[ru], "label": LABELS.get(model.classes[ru], model.classes[ru]),
+                          "probability": round(p[ru], 4)},
             "signals": _signals(model, feats, top, b) if malicious else _signals(model, feats, b, top),
         })
     worst = max(hunks, key=lambda h: h["p_malicious"])

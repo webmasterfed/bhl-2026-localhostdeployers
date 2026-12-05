@@ -6,9 +6,13 @@ from brain.backend import load_backend
 from brain.llm import LLMUnavailable
 from brain.registry import Registry
 from brain.tests.fakes import ScriptedLLM, call, reply
-from brain.tests.test_judge import SSH_SRC, kali, theirs
+from brain.tests.test_judge import SSH_SRC, agent_verdict, kali, scored
 
 CFG = {"max_agent_steps": 8, "auto_accept_ours": False}
+
+
+def explain(text="Explained."):
+    return reply(content=text)       # the only LLM call of a classifier-decided verdict
 
 
 def setup_function(_):
@@ -40,12 +44,12 @@ def prompt(brain, text, h, session="s1"):
 
 def test_judge_theirs_approved_reverts():
     h = Harness(["approved"])
-    llm = ScriptedLLM(reply(call("submit_verdict", **theirs())))
-    assert prompt(make(llm), "Is chg_12 ours?", h) == "end_turn"
+    llm = ScriptedLLM(explain())
+    assert prompt(make(llm), "Is chg_12 safe?", h) == "end_turn"
     req = h.requests[0]
     assert req["request_id"] == "perm_1" and req["action"] == {"type": "revert_hunks", "change_id": "chg_12", "hunk_ids": [2]}
     assert req["title"] == "Revert 1 hunk in ssh/authorized_keys" and req["path"] == "ssh/authorized_keys"
-    assert "root@kali" in req["old_text"] and "root@kali" not in req["new_text"] and "THEIRS" in req["explanation"]
+    assert "root@kali" in req["old_text"] and "root@kali" not in req["new_text"] and "DANGEROUS" in req["explanation"]
     assert _stubs.ACTION_LOG == [{"action": "revert_hunks", "change_id": "chg_12", "hunk_ids": [2]}]
     assert ft.get_change("chg_12")["status"] == "reverted"
     assert "Reverted 1 hunk(s) in ssh/authorized_keys." in h.texts()
@@ -55,16 +59,16 @@ def test_judge_theirs_approved_reverts():
 
 def test_permission_rejected_keeps_judged():
     h = Harness(["rejected"])
-    prompt(make(ScriptedLLM(reply(call("submit_verdict", **theirs())))), "judge chg_12", h)
+    prompt(make(ScriptedLLM(explain())), "judge chg_12", h)
     assert _stubs.ACTION_LOG == [] and ft.get_change("chg_12")["status"] == "judged"
     assert "Kept as is." in h.texts()
     ans = [a for a in _stubs.AUDIT if a["action"] == "permission_answered"][0]
     assert ans["details"]["answer"] == "rejected" and ans["actor"] == "operator"
 
 
-def test_unexplained_still_offers_revert_on_flagged_hunks():
-    v = theirs(verdict="UNEXPLAINED", confidence="medium", matched_note_ids=[], sources=[],
-               recommended_action={"type": "ask_human"})
+def test_review_still_offers_revert_on_flagged_hunks(monkeypatch):
+    scored(monkeypatch, 0.5)
+    v = agent_verdict(verdict="REVIEW", confidence="medium", sources=[], recommended_action={"type": "ask_human"})
     h = Harness(["rejected"])
     prompt(make(ScriptedLLM(reply(call("submit_verdict", **v)))), "judge chg_12", h)
     assert h.requests[0]["action"]["hunk_ids"] == [2]
@@ -77,31 +81,25 @@ def test_encrypted_offers_restore():
     assert _stubs.ACTION_LOG[0]["action"] == "restore_file"
 
 
-def test_ours_accept_asks_unless_auto_accept():
-    ours = dict(verdict="OURS", confidence="high", reason="note_1", evidence=[{"hunk_id": 1, "text": "  port: 8080"}],
-                matched_note_ids=["note_1"], sources=[], recommended_action={"type": "accept"})
+def test_safe_accept_asks_unless_auto_accept():
     h = Harness(["approved"])
-    prompt(make(ScriptedLLM(reply(call("submit_verdict", **ours)))), "judge chg_13", h)
+    prompt(make(ScriptedLLM(explain())), "judge chg_13", h)
     assert h.requests and ft.get_change("chg_13")["status"] == "accepted"
     ft.reset(); _stubs.reset()
     h = Harness([])
-    prompt(make(ScriptedLLM(reply(call("submit_verdict", **ours))), {"auto_accept_ours": True}), "judge chg_13", h)
+    prompt(make(ScriptedLLM(explain()), {"auto_accept_ours": True}), "judge chg_13", h)
     assert h.requests == [] and ft.get_change("chg_13")["status"] == "accepted"
 
 
 def test_judge_all_pending():
     h = Harness(["rejected", "rejected"])
-    llm = ScriptedLLM(reply(call("submit_verdict", **theirs())),
-                      reply(call("submit_verdict", verdict="OURS", confidence="high", reason="n",
-                                 evidence=[{"hunk_id": 1, "text": "  port: 8080"}], matched_note_ids=["note_1"],
-                                 sources=[], recommended_action={"type": "accept"})))
-    prompt(make(llm), "judge all pending", h)
+    prompt(make(ScriptedLLM(explain(), explain())), "judge all pending", h)
     alerts = [e["level"] for e in h.events if e["type"] == "alert"]
-    assert alerts == ["red", "green", "red"]      # chg_15 (encrypted) judged without LLM
+    assert alerts == ["red", "green", "red"]      # chg_15 (encrypted) judged by rules, without the LLM
 
 
 def test_revert_command_uses_existing_verdict():
-    b = make(ScriptedLLM(reply(call("submit_verdict", **theirs()))))
+    b = make(ScriptedLLM(explain()))
     prompt(b, "judge chg_12", Harness(["rejected"]))
     h = Harness(["approved"])
     prompt(b, "revert chg_12", h)
@@ -142,11 +140,7 @@ def test_report_stub_and_unknown_change():
 
 def test_watch_judges_and_cancels_cleanly():
     async def go():
-        b = make(ScriptedLLM(reply(call("submit_verdict", **theirs())),
-                             reply(call("submit_verdict", verdict="OURS", confidence="high", reason="n",
-                                        evidence=[{"hunk_id": 1, "text": "  port: 8080"}],
-                                        matched_note_ids=["note_1"], sources=[],
-                                        recommended_action={"type": "accept"}))))
+        b = make(ScriptedLLM(explain(), explain()))
         b.poll_seconds, b.heartbeat_seconds = 0.05, 0.1
         h, cancelled = Harness(["approved", "approved", "approved"]), asyncio.Event()
         task = asyncio.create_task(b.watch("s", h.emit, h.ask, cancelled))
@@ -168,7 +162,7 @@ def test_cancelled_task_returns_cancelled():
 
         async def slow_ask(req):
             await asyncio.sleep(10)
-        b2 = make(ScriptedLLM(reply(call("submit_verdict", **theirs()))))
+        b2 = make(ScriptedLLM(explain()))
         t = asyncio.create_task(b2.handle_prompt("s", "judge chg_12", h.emit, slow_ask))
         await asyncio.sleep(0.2)
         t.cancel()

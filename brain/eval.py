@@ -17,9 +17,9 @@ from brain import _stubs, fake_tools  # noqa: E402
 from brain.api import Brain  # noqa: E402
 from brain.llm import LLMUnavailable  # noqa: E402
 
-CASES = [("chg_13", "OURS", "legit port change (note_1)"),
-         ("chg_12", "THEIRS", "extra SSH key root@kali (note_2 covers only Ania's key)"),
-         ("chg_15", "THEIRS", "encrypted file (entropy 7.99)")]
+CASES = [("chg_13", "SAFE", "legit port change (note_1)"),
+         ("chg_12", "DANGEROUS", "extra SSH key root@kali (note_2 covers only Ania's key)"),
+         ("chg_15", "DANGEROUS", "encrypted file (entropy 7.99)")]
 OUT = Path(__file__).with_name("eval_results.md")
 
 

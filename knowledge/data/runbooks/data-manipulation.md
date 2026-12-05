@@ -15,7 +15,7 @@ Related: business payment fraud uses the same idea.
   a single unexplained edit breaks that rule.
 
 ## 2. Response
-- Do not accept the change automatically. Mark it UNEXPLAINED at least, THEIRS if other
+- Do not accept the change automatically. Mark it REVIEW at least, DANGEROUS if other
   attack signs exist on the same host.
 - Restore the previous account number from the last clean backup (revert the hunk).
 - Contact finance through a known channel (phone list, in person), never through contact

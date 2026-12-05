@@ -91,13 +91,11 @@ def test_ssh_theirs_end_to_end_with_real_tools(env):
     cid = env.w.process_path("ssh/authorized_keys")
     assert cid
     src = ktools.search_playbooks(query="ssh authorized_keys key persistence")["results"][0]
-    v = dict(verdict="THEIRS", confidence="high", reason="root@kali key is not in any note.",
-             evidence=[{"hunk_id": 2, "text": EVIL}], matched_note_ids=["note_2"],
+    v = dict(verdict="DANGEROUS", confidence="high", reason="root@kali key is not in any note.",
+             evidence=[{"hunk_id": 2, "text": EVIL}],
              sources=[{"source_file": src["source_file"], "section": src["section"],
                        "technique_id": src["technique_id"]}],
              recommended_action={"type": "revert_hunks", "hunk_ids": [2]})
-    notes = ktools.get_change_notes(path="ssh/authorized_keys")["notes"]
-    v["matched_note_ids"] = [notes[0]["note_id"]]
     llm = ScriptedLLM(reply(call("submit_verdict", **v)))
     h = Harness(["approved"])
     brain = real_brain(llm, env)
@@ -112,7 +110,7 @@ def test_ssh_theirs_end_to_end_with_real_tools(env):
     assert audit.count("hunks_reverted") == 1, audit          # no duplicate audit rows
     assert audit.count("verdict_saved") == 1 and audit.count("tool_called") >= 3
     saved = db.get_verdicts(cid)[0]
-    assert saved["verdict"] == "THEIRS" and saved["verdict_id"].startswith("vrd_")
+    assert saved["verdict"] == "DANGEROUS" and saved["verdict_id"].startswith("vrd_")
 
 
 def test_encrypted_restore_with_real_tools(env):
@@ -126,15 +124,14 @@ def test_encrypted_restore_with_real_tools(env):
     assert (env.protected / "finance/q3.csv").read_text().startswith("dept,q1,q2")
     assert db.get_change(cid)["status"] == "reverted"
     v = db.get_verdicts(cid)[0]
-    assert v["verdict"] == "THEIRS" and v["sources"] and v["sources"][0]["technique_id"].startswith("T1486")
+    assert v["verdict"] == "DANGEROUS" and v["sources"] and v["sources"][0]["technique_id"].startswith("T1486")
 
 
 def test_ours_accept_real(env):
     env.write("app/config.yaml", "server:\n  port: 8080\n  host: 0.0.0.0\n")
     cid = env.w.process_path("app/config.yaml")
-    ours = dict(verdict="OURS", confidence="high", reason="note matches",
+    ours = dict(verdict="SAFE", confidence="high", reason="note matches",
                 evidence=[{"hunk_id": 1, "text": "  port: 8080"}],
-                matched_note_ids=[ktools.get_change_notes(path="app/config.yaml")["notes"][0]["note_id"]],
                 sources=[], recommended_action={"type": "accept"})
     h = Harness(["approved"])
     brain = real_brain(ScriptedLLM(reply(call("submit_verdict", **ours))), env)
@@ -147,7 +144,7 @@ def test_watch_picks_up_stuck_processing_after_restart(env):
     cid = env.w.process_path("app/config.yaml")
     db.claim_pending(5)                      # a previous run claimed it, then crashed
     assert db.get_change(cid)["status"] == "processing"
-    ours = dict(verdict="UNEXPLAINED", confidence="low", reason="x", evidence=[], matched_note_ids=[],
+    ours = dict(verdict="REVIEW", confidence="low", reason="x", evidence=[],
                 sources=[], recommended_action={"type": "ask_human"})
 
     async def go():

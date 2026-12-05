@@ -57,6 +57,7 @@ Branches: `p1-interface`, `p2-sensing`, `p3-brain`, `p4-knowledge`. Never edit a
   "batch_window_seconds": 5,
   "entropy_alert_threshold": 7.5,
   "max_diff_lines": 200,
+  "decision_engine": "hybrid",
   "ollama_url": "http://127.0.0.1:11434",
   "ollama_model": "qwen3.5:4b",
   "ollama_options": { "num_ctx": 8192, "num_thread": 4, "temperature": 0.2 },
@@ -68,6 +69,7 @@ Branches: `p1-interface`, `p2-sensing`, `p3-brain`, `p4-knowledge`. Never edit a
   "external_backup_dir": null
 }
 ```
+`decision_engine` is `"hybrid"` (§6a). Optional: `llm_explains` (default true), `explain_timeout_seconds` (default 20).
 All paths are relative to repo root. Load via `contracts/config.py` → `load_config() -> dict` (P2 writes it in the first hour; trivial).
 
 ## 3. Change event (Watcher → DB → Brain)
@@ -146,30 +148,50 @@ Parsed form:
 
 ## 6. Verdict (Brain → DB + Interface)
 
-Produced by the LLM through the `submit_verdict` tool, **validated by code** before saving.
+Produced by code (rules / classifier) or by the agent through the `submit_verdict` tool, **validated by code** before saving.
+Change notes (§4) are **not** an input to any verdict.
 
 ```json
 {
   "verdict_id": "vrd_5",
   "change_id": "chg_12",
-  "verdict": "THEIRS",
+  "verdict": "DANGEROUS",
   "confidence": "high",
-  "reason": "Two keys added; change notes declare only one (Ania, backup key). Second key 'root@kali' is unexplained.",
+  "reason": "The added key 'root@kali' matches SSH authorized-keys persistence (T1098.004): an unknown key gives permanent remote access. Revert hunk 2.",
   "evidence": [
-    { "hunk_id": 1, "text": "ssh-rsa AAAAB3Nz… root@kali" }
+    { "hunk_id": 2, "text": "ssh-rsa AAAAB3Nz… root@kali" }
   ],
-  "matched_note_ids": ["note_2"],
   "sources": [
     { "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md", "section": "## 2. Response", "technique_id": "T1098.004" }
   ],
-  "recommended_action": { "type": "revert_hunks", "hunk_ids": [1] },
+  "recommended_action": { "type": "revert_hunks", "hunk_ids": [2] },
+  "decided_by": "classifier",
+  "classifier_score": 0.9997,
   "created_at": "2026-12-05T15:14:20Z"
 }
 ```
-- `verdict` ∈ `"OURS" | "UNEXPLAINED" | "THEIRS"`; `confidence` ∈ `"low" | "medium" | "high"`.
+- `verdict` ∈ `"SAFE" | "REVIEW" | "DANGEROUS"` (levels `green | yellow | red`); `confidence` ∈ `"low" | "medium" | "high"`.
+- `decided_by` ∈ `"rules" | "classifier" | "agent"`; `classifier_score` = overall P(attack) (worst hunk) or `null` (rules route, classifier unavailable).
+- `tool_calls` (int, **agent verdicts only**, optional): how many tools the agent called before `submit_verdict`; shown on the card.
 - `recommended_action.type` ∈ `"accept" | "revert_hunks" | "restore_file" | "ask_human"`.
-- Validation (P3): every `evidence.text` must appear verbatim in that change's hunks; every `sources` entry must have been returned by `search_playbooks`/`get_technique` in this run; every `matched_note_ids` must exist. Failing → verdict forced to `UNEXPLAINED`, action `ask_human`.
+- Validation (P3, code, `brain/validate.py`):
+  - every `evidence.text` must appear verbatim in that hunk of that change (the agent gives `hunk_id` + line number; code copies the text);
+  - every `sources` entry must have been returned by `search_playbooks`/`get_technique` in this run;
+  - `recommended_action.hunk_ids` ⊆ the change's hunks;
+  - `DANGEROUS` needs ≥ 1 evidence line (waived for files with no text hunks, e.g. encrypted) and ≥ 1 source;
+  - `SAFE` decided by the agent needs ≥ 1 evidence line (a classifier `SAFE` rests on its score);
+  - invalid once → the agent gets the errors for one retry; invalid twice → verdict forced to `REVIEW`, action `ask_human` (evidence = lines the classifier flagged, so a revert can still be offered).
 - **Granularity note:** revert works per **hunk**, not per line. P4's demo must put the malicious line in its own hunk (separate it from legitimate edits by ≥ 3 unchanged lines).
+
+### 6a. How a verdict is decided (`decision_engine: "hybrid"`, `brain/judge.py`)
+
+1. `looks_encrypted` → `DANGEROUS`, `decided_by: rules`, T1486 cited, action `restore_file`.
+2. The trained classifier (`brain/classifier`) scores every changed line; overall = worst hunk.
+   - overall ≥ 0.85 → `DANGEROUS`, `decided_by: classifier`, `revert_hunks` on hunks scoring ≥ 0.5, source = `get_technique(<predicted technique>)`;
+   - overall ≤ 0.15 → `SAFE`, `decided_by: classifier`, `accept`;
+   - for both, the LLM writes a 1–2 sentence `reason` from the diff + technique entry (no tools, short timeout; model down → template sentence).
+3. Otherwise the **agent** (LLM + tools, ≤ `max_agent_steps`): first message = compact diff + per-line classifier scores with predicted technique and runner-up. Tools: `search_playbooks`, `get_technique`, `get_file_history`, `get_related_changes`, and it must end with `submit_verdict`. Model unavailable → `REVIEW`, `decided_by: rules`.
+4. Validation as above. `REVIEW` still offers `revert_hunks` on the flagged hunks; the operator can reject ("Keep as is"), and watching continues.
 
 ## 7. Tools (Python functions the Brain calls)
 
@@ -185,10 +207,12 @@ TOOLS: list[dict]   # each: {"name": str, "description": str, "parameters": <JSO
 | `get_change` | P2 | `change_id:str` | `ChangeEvent` | – |
 | `get_file_history` | P2 | `path:str, limit:int=5` | `{"items":[{"change_id","detected_at","kind","status"}]}` | – |
 | `get_status` | P2 | – | `{"watched_files":int,"pending":int,"judged":int,"reverted":int,"last_change_at":str\|null,"watcher_alive":bool}` | – |
-| `get_change_notes` | P4 | `since_minutes:int=120, path:str\|null=null` | `{"notes":[ChangeNote…]}` | – |
+| `get_change_notes` | P4 | `since_minutes:int=120, path:str\|null=null` | `{"notes":[ChangeNote…]}` | – (exists, but **not used by judging**) |
 | `search_playbooks` | P4 | `query:str, k:int=3` | §5 | – |
 | `get_technique` | P4 | `technique_id:str` | `{"technique_id","name","description","mitigations":[str],"source_file","section"}` | – |
-| `submit_verdict` | P3 | §6 minus `verdict_id/created_at` | `{"ok":true,"verdict_id"}` or `{"ok":false,"errors":[…]}` | saves verdict |
+| `get_related_changes` | P3 (brain registry, read-only, built on the change list + verdicts) | `change_id:str, window_minutes:int=10` | `{"change_id","path","window_minutes","related":[{"change_id","path","kind","detected_at","verdict":str\|null}],"file_changed_before":int}` = other changes within ± window, and how many earlier changes this file had | – |
+| `classify_change` | P3 (brain registry) | `change_id:str` | `brain.classifier.predict_change` output: `p_malicious`, `technique`, `label`, `thresholds`, `hunks:[{hunk_id,p_malicious,technique,p_technique,label,evidence,signals,lines:[{line,text,p_malicious,technique,p_technique}],runner_up:{class,label,probability}}]` | – (used by the judge, not offered to the agent) |
+| `submit_verdict` | P3 | §6 minus `verdict_id/created_at/decided_by/classifier_score/tool_calls` (added by code) | `{"ok":true,"verdict_id"}` or `{"ok":false,"errors":[…]}` | saves verdict |
 
 **Action functions (NOT exposed to the LLM as tools; called by Brain only after approval):**
 
@@ -226,11 +250,11 @@ class Brain:
 {"type": "tool_start", "id": "t1", "tool": "get_change", "title": "Reading change chg_12", "kind": "read"}
 {"type": "tool_end", "id": "t1", "status": "completed", "summary": "1 hunk, 2 lines added"}
 {"type": "verdict", "verdict": { …§6… }}
-{"type": "alert", "level": "red", "title": "THEIRS: ssh/authorized_keys", "verdict_id": "vrd_5"}
+{"type": "alert", "level": "red", "title": "DANGEROUS: ssh/authorized_keys", "verdict_id": "vrd_5"}
 ```
 - `kind` ∈ ACP tool kinds: `"read" | "edit" | "delete" | "search" | "execute" | "think" | "other"`.
 - `status` ∈ `"completed" | "failed"`.
-- `level` ∈ `"green" | "yellow" | "red"` (OURS / UNEXPLAINED / THEIRS).
+- `level` ∈ `"green" | "yellow" | "red"` (SAFE / REVIEW / DANGEROUS).
 
 `AskPermission = Callable[[dict], Awaitable[str]]` — request dict:
 ```json
@@ -241,7 +265,7 @@ class Brain:
   "path": "ssh/authorized_keys",
   "old_text": "<file content now>",
   "new_text": "<file content after action>",
-  "explanation": "Removes key 'root@kali' (THEIRS, T1098.004)."
+  "explanation": "Removes key 'root@kali' (DANGEROUS, T1098.004)."
 }
 ```
 Returns `"approved"` or `"rejected"` (cancel/timeout = `"rejected"`).
@@ -302,7 +326,7 @@ Required `details` keys (black-box mode):
 
 | Criterion (weight) | What we show | Owner |
 |---|---|---|
-| Innovation (30%) — tools/MCP, multi-step reasoning, anti-hallucination | change-vs-notes judgment; validated citations (§6); guided multi-step pipeline; MCP server (stretch) | P3 P4 |
+| Innovation (30%) — tools/MCP, multi-step reasoning, anti-hallucination | hybrid triage: trained classifier + tool-calling agent; validated citations (§6, §6a); MCP server (stretch) | P3 P4 |
 | Resilience theme (20%) — no network, info chaos, time pressure, full offline | cyberattack + cut-off scenario; Wi-Fi-off demo; alerts under `/watch` | P4 P1 |
 | Practical use (20%) — effective, reliable, fast on weak hardware | 4B model on i5/16 GB; latency per verdict measured & shown; accuracy on scenario (`brain/eval_results.md`) | P3 |
 | Design / ease (20%) — clear answers, readable citations, convenient in IDE | short verdict card (P1 Step 5), file + section citations, one-click approval with before/after diff | P1 |

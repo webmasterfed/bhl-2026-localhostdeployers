@@ -1,8 +1,8 @@
 """Fake brain that replays P3's recorded events (00_CONTRACTS.md §8, §10).
 
 It lets us build and demo the interface before the real brain exists:
-  * handle_prompt: replays the scenario (3 changes: THEIRS, OURS,
-    UNEXPLAINED), asks the operator to approve the revert of the THEIRS
+  * handle_prompt: replays the scenario (3 changes: DANGEROUS, SAFE,
+    REVIEW), asks the operator to approve the revert of the DANGEROUS
     change, then reports "Reverted" or "Kept".
   * watch: same replay, then one extra alert every 10 s until Stop.
 Choose it with AGENT_BRAIN=mock. MOCK_DELAY sets seconds between events.
@@ -53,7 +53,7 @@ class MockBrain:
                 break
             n += 1
             await emit({"type": "alert", "level": "yellow",
-                        "title": f"UNEXPLAINED: mock/heartbeat_{n}.txt", "verdict_id": f"vrd_mock_{n}"})
+                        "title": f"REVIEW: mock/heartbeat_{n}.txt", "verdict_id": f"vrd_mock_{n}"})
         return "cancelled"
 
     async def _replay(self, emit, ask_permission, cancelled: asyncio.Event = None) -> None:

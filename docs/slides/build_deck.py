@@ -36,16 +36,16 @@ MUTED = RGBColor(0x94, 0xA3, 0xB8)      # captions on dark
 CARD = RGBColor(0xF1, 0xF4, 0xF8)       # cards on light
 CARD_DK = RGBColor(0x1A, 0x2A, 0x42)    # cards on dark
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-GREEN = RGBColor(0x16, 0xA3, 0x4A)      # OURS
-AMBER = RGBColor(0xF5, 0x9E, 0x0B)      # UNEXPLAINED
-RED = RGBColor(0xDC, 0x26, 0x26)        # THEIRS
+GREEN = RGBColor(0x16, 0xA3, 0x4A)      # SAFE
+AMBER = RGBColor(0xF5, 0x9E, 0x0B)      # REVIEW
+RED = RGBColor(0xDC, 0x26, 0x26)        # DANGEROUS
 INDIGO = RGBColor(0x43, 0x38, 0xCA)     # plain code
 RUST = RGBColor(0xB4, 0x45, 0x1B)       # language model
 HEAD = "Arial"
 BODY = "Calibri"
 SYMBOL = "Segoe UI Symbol"
 
-VERDICTS = [("OURS", GREEN, WHITE), ("UNEXPLAINED", AMBER, INK), ("THEIRS", RED, WHITE)]
+VERDICTS = [("SAFE", GREEN, WHITE), ("REVIEW", AMBER, INK), ("DANGEROUS", RED, WHITE)]
 
 
 # ---------- helpers ----------
@@ -226,7 +226,7 @@ def s3_solution(prs):
     shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 0.6, 4.45, 12.13, 1.25, fill=INK, radius=0.12, name="Approval")
     badge(s, 0.95, 4.72, 0.7, "✓", GREEN)
     text(s, 1.95, 4.5, 10.5, 1.15, [
-        [("THEIRS?  ", {"color": RED, "bold": True}),
+        [("DANGEROUS?  ", {"color": RED, "bold": True}),
          ("The operator approves, then only the attacker's lines are reverted", {"color": WHITE})],
     ], size=20, anchor=MSO_ANCHOR.MIDDLE)
     text(s, 0.6, 6.05, 12.13, 0.5, "The language model wakes up only when something changes",
@@ -239,15 +239,15 @@ def s4_demo(prs):
         "Step 3: the attacker adds an SSH key: red, theirs, with the exact runbook section cited. "
         "I approve, and only that one line is removed. Step 7: ransomware encrypts a document: red, "
         "the file is restored from backup. If the live demo fails, play the backup video."))
-    rows = [("1", "Marek changes the port, writes a note", "OURS", GREEN, WHITE, "accepted"),
-            ("3", "Attacker adds an SSH key", "THEIRS", RED, WHITE, "1 line reverted"),
-            ("7", "Ransomware encrypts a document", "THEIRS", RED, WHITE, "restored from backup")]
+    rows = [("1", "Marek changes the port, writes a note", "SAFE", GREEN, WHITE, "accepted"),
+            ("3", "Attacker adds an SSH key", "DANGEROUS", RED, WHITE, "1 line reverted"),
+            ("7", "Ransomware encrypts a document", "DANGEROUS", RED, WHITE, "restored from backup")]
     for i, (n, what, v, fill, fg, result) in enumerate(rows):
         y = 1.85 + i * 1.55
         shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 0.6, y, 5.5, 1.3, fill=CARD_DK, radius=0.1, name=f"Demo step {n}")
         badge(s, 0.85, y + 0.33, 0.64, n, fill, fg, size=18, font=HEAD)
         text(s, 1.75, y + 0.2, 4.2, 0.45, what, size=16, color=WHITE, bold=True)
-        pill(s, 1.75, y + 0.72, 1.35 if v == "OURS" else 1.5, 0.36, v, fill, fg, size=12)
+        pill(s, 1.75, y + 0.72, 1.35 if v == "SAFE" else 1.5, 0.36, v, fill, fg, size=12)
         text(s, 3.4, y + 0.72, 2.6, 0.36, result, size=14, color=MUTED, anchor=MSO_ANCHOR.MIDDLE)
     if SCREENSHOT and Path(SCREENSHOT).exists():
         s.shapes.add_picture(str(SCREENSHOT), Inches(6.5), Inches(1.85), width=Inches(6.23))
@@ -309,7 +309,7 @@ def s6_trust(prs):
         "without the operator's approval and a before/after diff. Third, a backup before every action. "
         "Fourth, a black box: every model call and tool call is logged with its arguments."))
     cards = [("✓", GREEN, "Validated citations",
-              "Evidence must be in the diff, sources must come from our tools. If not: UNEXPLAINED"),
+              "Evidence must be in the diff, sources must come from our tools. If not: REVIEW"),
              ("◉", INDIGO, "Operator in control", "No file changes without approval and a before/after diff"),
              ("↺", AMBER, "Backup before every action", "A wrong revert can always be undone"),
              ("▤", INK, "Black box", "Every model call and tool call is logged with its arguments")]

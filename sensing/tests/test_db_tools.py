@@ -22,7 +22,7 @@ def test_ids_increment_numerically(cfg):
 
 def test_save_verdict_sets_judged(cfg):
     cid = db.save_change(_ev())
-    vid = db.save_verdict({"change_id": cid, "verdict": "THEIRS", "confidence": "high"})
+    vid = db.save_verdict({"change_id": cid, "verdict": "DANGEROUS", "confidence": "high"})
     assert vid == "vrd_1"
     assert db.get_change(cid)["status"] == "judged"
     (v,) = db.get_verdicts(cid)

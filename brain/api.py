@@ -125,7 +125,7 @@ class Brain:
         ids = [h["hunk_id"] for h in change.get("hunks", [])]
         flagged = sorted({e["hunk_id"] for e in verdict.get("evidence", []) if e.get("hunk_id") in ids})
         target = flagged or ids
-        if verdict["verdict"] != "OURS" and target:
+        if verdict["verdict"] != "SAFE" and target:
             return {"type": "revert_hunks", "hunk_ids": target}
         return None
 
@@ -141,10 +141,10 @@ class Brain:
         action = self._action_for(change, verdict)
         if not action:
             return verdict
-        if (action["type"] == "accept" and verdict["verdict"] == "OURS" and verdict["confidence"] == "high"
+        if (action["type"] == "accept" and verdict["verdict"] == "SAFE" and verdict["confidence"] == "high"
                 and self.config.get("auto_accept_ours")):
             await self._execute(change, {"type": "accept", "change_id": change_id}, emit)
-        elif action["type"] != "accept" or verdict["verdict"] == "OURS":
+        elif action["type"] != "accept" or verdict["verdict"] == "SAFE":
             await self.offer_action(change, verdict, action, emit, ask_permission)
         return verdict
 
@@ -277,9 +277,8 @@ class Brain:
         try:
             if not await self.llm.warmup():
                 await emit({"type": "text", "text": (
-                    "ℹ️ Local LLM not running: verdicts come from the trained classifier, without LLM explanations.\n"
-                    if self.config.get("decision_engine") == "classifier"
-                    else "⚠️ Local model unavailable — rule-based verdicts only.\n")})
+                    "ℹ️ Local LLM not running: clear-cut changes are still decided by the trained classifier "
+                    "(template explanations); uncertain ones are marked REVIEW.\n")})
             reset = getattr(self.backend, "reset_processing", None)
             if reset:
                 try:

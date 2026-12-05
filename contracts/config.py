@@ -41,7 +41,7 @@ DEFAULTS: dict[str, Any] = {
     "ollama_keep_alive": "10m",
     "max_agent_steps": 8,
     "auto_accept_ours": False,
-    "decision_engine": "classifier",
+    "decision_engine": "hybrid",
     "llm_explains": True,
     "db_backup_interval_minutes": 10,
     "db_backup_keep": 20,

@@ -80,7 +80,7 @@ class AcpEndToEnd(unittest.TestCase):
         self.assertEqual(s["bad_lines"], [], "something other than JSON reached stdout")
         kinds = {u["sessionUpdate"] for u in s["updates"]}
         self.assertTrue({"agent_message_chunk", "tool_call", "tool_call_update"} <= kinds)
-        self.assertIn("🔴 **THEIRS**", s["text"])
+        self.assertIn("🔴 **DANGEROUS**", s["text"])
         self.assertIn("Reverted", s["text"])
         perm = s["permissions"][0]
         self.assertEqual(perm["toolCall"]["content"][0]["type"], "diff")

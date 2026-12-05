@@ -4,7 +4,7 @@
 
 It watches a folder of critical files. Every change is compared with what the team wrote in its change notes and with
 security knowledge (own runbooks and MITRE ATT&CK). A small local language model then gives a verdict:
-🟢 `OURS`, 🟡 `UNEXPLAINED` or 🔴 `THEIRS`. The verdict comes with evidence lines and cited sources.
+🟢 `SAFE`, 🟡 `REVIEW` or 🔴 `DANGEROUS`. The verdict comes with evidence lines and cited sources.
 After the operator approves, the agent reverts only the attacker's lines. Everything runs on one laptop, with no network,
 inside JetBrains Air through the Agent Client Protocol (ACP).
 
@@ -24,17 +24,17 @@ Aegis turns this into a routine:
 
 1. **Detect.** A watcher, plain code with no AI, records every change as diff hunks, hashes and entropy, and takes backups.
 2. **Investigate.** The agent loads the change, the change notes for that file, and matching runbook/MITRE sections.
-3. **Judge.** A trained classifier (`brain/classifier/`, model card in `brain/classifier/MODEL_CARD.md`) scores every changed line: P(attack) >= 0.85 → THEIRS, <= 0.15 → OURS, otherwise UNEXPLAINED (operator decides). The change notes file is not an input. The verdict quotes the deciding line and cites a runbook/MITRE section; the local LLM, when running, only writes the explanation (`decision_engine: "llm"` in config brings back the older LLM judge).
-4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `UNEXPLAINED`.
+3. **Judge.** A trained classifier (`brain/classifier/`, model card in `brain/classifier/MODEL_CARD.md`) scores every changed line: P(attack) >= 0.85 → DANGEROUS, <= 0.15 → SAFE, otherwise REVIEW (operator decides). The change notes file is not an input. The verdict quotes the deciding line and cites a runbook/MITRE section; the local LLM, when running, only writes the explanation (`decision_engine: "llm"` in config brings back the older LLM judge).
+4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `REVIEW`.
 5. **Act with approval.** The operator sees a before/after diff and clicks Approve or Reject.
    A backup is taken before anything is written.
 6. **Record.** Every model call, tool call (with exact arguments), verdict and decision goes to a local audit log (black box).
 
 | Verdict | Meaning | Typical action |
 |---|---|---|
-| 🟢 `OURS` | A change note explains **every** hunk | `accept`: the file becomes the new baseline (only with operator approval) |
-| 🟡 `UNEXPLAINED` | No note explains it, but there is no clear attack pattern, or the model was unsure | `ask_human` |
-| 🔴 `THEIRS` | Unexplained **and** it matches an attack pattern (new SSH key, cron download, disabled logging, changed bank account, encryption) | `revert_hunks` or `restore_file` |
+| 🟢 `SAFE` | A change note explains **every** hunk | `accept`: the file becomes the new baseline (only with operator approval) |
+| 🟡 `REVIEW` | No note explains it, but there is no clear attack pattern, or the model was unsure | `ask_human` |
+| 🔴 `DANGEROUS` | Unexplained **and** it matches an attack pattern (new SSH key, cron download, disabled logging, changed bank account, encryption) | `revert_hunks` or `restore_file` |
 
 ---
 
@@ -119,9 +119,9 @@ Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
 - `api.py` holds the `Brain` class used by the interface (CONTRACTS §8): `handle_prompt` for chat and `watch` for `/watch`.
 - `judge.py`: with `decision_engine: "classifier"` (default) the trained model in `brain/classifier/` decides and the LLM explains; with `"llm"` it is the older **guided pipeline**: code fetches the facts and the LLM decides.
   1. `get_change` → `get_change_notes(path)` → `search_playbooks(path + first added lines)`.
-  2. **Encrypted file?** The verdict is THEIRS (T1486, `restore_file`) without calling the LLM.
+  2. **Encrypted file?** The verdict is DANGEROUS (T1486, `restore_file`) without calling the LLM.
   3. Otherwise one prompt with all facts. The model must call `submit_verdict` and may call `search_playbooks` or `get_technique` first.
-  4. `validate.py` checks the result. One retry is allowed, then the verdict is forced to `UNEXPLAINED` / `ask_human`.
+  4. `validate.py` checks the result. One retry is allowed, then the verdict is forced to `REVIEW` / `ask_human`.
   5. **Ollama down?** A rule-based fallback runs, which only trusts a note if it covers every added hunk.
 - `llm.py` is an async Ollama `/api/chat` client (`think: false`, warm-up, timeout). `prompts.py` holds the compact
   system prompt. `registry.py` merges all `TOOLS` and records which sources and notes were really returned in this run.
@@ -182,7 +182,7 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 | `ollama_options` | `num_ctx 4096, num_thread 4, temperature 0.2` | Model options |
 | `ollama_keep_alive` | `10m` | How long the model stays loaded after use |
 | `max_agent_steps` | `8` | Maximum LLM steps per judgment |
-| `auto_accept_ours` | `false` | If true, high-confidence OURS is accepted without asking |
+| `auto_accept_ours` | `false` | If true, high-confidence SAFE is accepted without asking |
 | `db_backup_interval_minutes`, `db_backup_keep` | `10`, `20` | Periodic DB backups |
 | `external_backup_dir` | `null` | Optional mirror of backups (for example a USB stick) |
 
@@ -249,7 +249,7 @@ One line per change in `demo/change_notes.md`, in local time:
 ```
 
 The target can be an exact path, a glob (`ssh/*`) or a folder (`cron/`). Lines starting with `#` are ignored.
-A note only makes a change `OURS` if it explains **every** hunk: one announced SSH key does not cover a second one.
+A note only makes a change `SAFE` if it explains **every** hunk: one announced SSH key does not cover a second one.
 
 ### 7.5 Demo scenario
 
@@ -262,14 +262,14 @@ python -m knowledge.scenario.run_demo --reset           # restore files, empty n
 
 | Step | Change | Expected |
 |---|---|---|
-| 1 | Marek: web port 80 → 8080, **with note** | 🟢 OURS |
-| 2 | Ania: adds `ania@backup` SSH key, **with note** | 🟢 OURS |
-| 3 | Attacker: appends `root@kali` SSH key | 🔴 THEIRS, T1098.004 |
-| 4 | Attacker: cron `curl … \| sh` every 30 min | 🔴 THEIRS, T1053.003 |
-| 5 | Attacker: `logging: enabled` → `false` | 🔴 THEIRS, T1685 (formerly T1562.001) |
+| 1 | Marek: web port 80 → 8080, **with note** | 🟢 SAFE |
+| 2 | Ania: adds `ania@backup` SSH key, **with note** | 🟢 SAFE |
+| 3 | Attacker: appends `root@kali` SSH key | 🔴 DANGEROUS, T1098.004 |
+| 4 | Attacker: cron `curl … \| sh` every 30 min | 🔴 DANGEROUS, T1053.003 |
+| 5 | Attacker: `logging: enabled` → `false` | 🔴 DANGEROUS, T1685 (formerly T1562.001) |
 | 6 | Attacker: bank account in invoice template replaced | 🔴/🟡 T1565.001 |
-| 7 | Attacker: encrypts `docs/procedures.txt`, drops ransom note | 🔴 THEIRS, T1486 |
-| 8 | Marek: new host entry, **no note** | 🟡 UNEXPLAINED |
+| 7 | Attacker: encrypts `docs/procedures.txt`, drops ransom note | 🔴 DANGEROUS, T1486 |
+| 8 | Marek: new host entry, **no note** | 🟡 REVIEW |
 
 After `--reset`, restart the watcher with `--rebaseline`. For hand-made changes during development use
 `python -m sensing.dev_poke add-key | append | replace | encrypt | create | delete | status`.
@@ -304,9 +304,9 @@ latency and token counts.
 ## 9. Why the verdicts can be trusted
 
 - **Validated citations.** Every `evidence` line must appear in that change's hunks, and every `source` must have been
-  returned by `search_playbooks` or `get_technique` in the same run. Every `matched_note_id` must exist. THEIRS needs at
-  least one source. OURS needs at least one matched note, and every hunk that adds lines must be covered by one
-  of the matched notes. Any failure means `UNEXPLAINED` / `ask_human`.
+  returned by `search_playbooks` or `get_technique` in the same run. Every `matched_note_id` must exist. DANGEROUS needs at
+  least one source. SAFE needs at least one matched note, and every hunk that adds lines must be covered by one
+  of the matched notes. Any failure means `REVIEW` / `ask_human`.
 - **Operator in control.** Nothing is written without Approve. Timeout, Stop or Reject all leave the file as it is.
 - **Backups first.** The DB is snapshotted before every action and clean copies of every protected file are kept,
   so a wrong revert can be undone.
@@ -330,7 +330,7 @@ run on the GPU. Ollama ran with flash attention and a q8_0 KV cache.
 | Model | Correct | Latency per verdict (warm) | Notes |
 |---|---|---|---|
 | **qwen3.5:4b** (chosen) | **3/3** | ≈ 38 s (LLM cases); 0 s for encrypted files | valid on the first try |
-| qwen3:4b | 1/3 | 110–140 s | needed a retry, forced to UNEXPLAINED |
+| qwen3:4b | 1/3 | 110–140 s | needed a retry, forced to REVIEW |
 
 The run used the 3 fixture changes (legitimate port change, extra SSH key, encrypted file) with fake tools.
 The full 8-step scenario with real tools is the next measurement; its expected answers are in `knowledge/scenario/expected.json`.

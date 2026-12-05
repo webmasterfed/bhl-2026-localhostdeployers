@@ -160,7 +160,7 @@ class AcpAgent:
         kind = event.get("type")
 
         # A verdict is held back for a moment: the alert that follows it
-        # carries the file path, so the card can show "THEIRS — ssh/authorized_keys".
+        # carries the file path, so the card can show "DANGEROUS — ssh/authorized_keys".
         if kind == "verdict":
             await self._flush_verdict(session)
             session.pending_verdict = event.get("verdict") or {}

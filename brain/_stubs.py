@@ -44,6 +44,10 @@ def set_change_status(change_id: str, status: str) -> None:
         c["status"] = status
 
 
+def list_changes(limit: int = 500) -> list[dict]:
+    return [dict(c) for c in list(fake_tools.WORLD.changes.values())[-int(limit):]]
+
+
 def reset_processing() -> int:
     n = 0
     for c in fake_tools.WORLD.changes.values():

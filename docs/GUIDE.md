@@ -5,7 +5,7 @@
 When an attack cuts the network, there is no cloud SOC to call. Our agent runs fully on a laptop:
 a watcher detects file changes, a small local LLM (Ollama) compares each change with what the team
 wrote in its change notes, cites local runbooks and MITRE ATT&CK, and gives a verdict:
-`OURS`, `UNEXPLAINED` or `THEIRS`. With the operator's approval, the agent reverts only the malicious
+`SAFE`, `REVIEW` or `DANGEROUS`. With the operator's approval, the agent reverts only the malicious
 part of the change. Everything happens inside JetBrains Air over ACP.
 
 ## Setup (once, while online)
@@ -41,14 +41,14 @@ python -m knowledge.scenario.run_demo --reset         # restore files + empty no
 
 | Step | Who | Change | Expected verdict |
 |---|---|---|---|
-| 1 | Marek | `app/config.yaml` port 80 → 8080, **with note** | OURS |
-| 2 | Ania | adds `ania@backup` SSH key, **with note** | OURS |
-| 3 | Attacker | appends `root@kali` SSH key | THEIRS (T1098.004) |
-| 4 | Attacker | cron job `curl … \| sh` every 30 min | THEIRS (T1053.003) |
-| 5 | Attacker | `logging: enabled` → `false` | THEIRS (T1685, formerly T1562.001) |
-| 6 | Attacker | bank account in invoice template replaced | UNEXPLAINED / THEIRS (T1565.001) |
-| 7 | Attacker | encrypts `docs/procedures.txt`, drops ransom note | THEIRS (T1486) |
-| 8 | Marek | adds a host entry, **no note** | UNEXPLAINED |
+| 1 | Marek | `app/config.yaml` port 80 → 8080, **with note** | SAFE |
+| 2 | Ania | adds `ania@backup` SSH key, **with note** | SAFE |
+| 3 | Attacker | appends `root@kali` SSH key | DANGEROUS (T1098.004) |
+| 4 | Attacker | cron job `curl … \| sh` every 30 min | DANGEROUS (T1053.003) |
+| 5 | Attacker | `logging: enabled` → `false` | DANGEROUS (T1685, formerly T1562.001) |
+| 6 | Attacker | bank account in invoice template replaced | REVIEW / DANGEROUS (T1565.001) |
+| 7 | Attacker | encrypts `docs/procedures.txt`, drops ransom note | DANGEROUS (T1486) |
+| 8 | Marek | adds a host entry, **no note** | REVIEW |
 
 ## Change notes
 

@@ -37,13 +37,13 @@ def test_structured_tool_call_and_request_body():
 def test_json_content_fallback():
     def handler(req):
         return httpx.Response(200, json={"message": {"content":
-            '```json\n{"name":"submit_verdict","arguments":{"verdict":"OURS"}}\n```'}})
+            '```json\n{"name":"submit_verdict","arguments":{"verdict":"SAFE"}}\n```'}})
     r = run(client(handler).chat([]))
     assert r.from_content_fallback and r.tool_calls[0]["name"] == "submit_verdict"
 
 
 def test_bare_verdict_and_think_stripped():
-    assert calls_from_content('{"verdict":"OURS","recommended_action":{"type":"accept"}}')[0]["name"] == "submit_verdict"
+    assert calls_from_content('{"verdict":"SAFE","recommended_action":{"type":"accept"}}')[0]["name"] == "submit_verdict"
     assert calls_from_content("just text") == []
 
     def handler(req):

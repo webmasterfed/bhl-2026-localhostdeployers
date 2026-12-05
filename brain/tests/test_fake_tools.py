@@ -30,7 +30,7 @@ def test_fixture_verdict_validates_against_fixture_change():
     v = load_fixture("verdict_theirs")
     change = ft.get_change("chg_12")
     srcs = {(s["source_file"], s["section"]) for s in v["sources"]}
-    assert validate_verdict(v, change, srcs, {"note_2"}) == []
+    assert validate_verdict(v, change, srcs) == []
 
 
 def test_preview_and_actions():

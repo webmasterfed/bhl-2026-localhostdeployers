@@ -1,11 +1,11 @@
 """Turn a verdict (00_CONTRACTS.md §6) into a short card for the chat.
 
 The operator is under time pressure, so the card is short and scannable:
-colour + verdict first, then one line each for reason, evidence, sources,
-matched notes and the recommended action.
+colour + verdict first, then one line each for who decided, reason, evidence, sources
+and the recommended action.
 """
 
-ICONS = {"OURS": "🟢", "UNEXPLAINED": "🟡", "THEIRS": "🔴"}
+ICONS = {"SAFE": "🟢", "REVIEW": "🟡", "DANGEROUS": "🔴"}
 LEVEL_ICONS = {"green": "🟢", "yellow": "🟡", "red": "🔴"}
 
 
@@ -33,6 +33,18 @@ def format_source(src: dict) -> str:
     return out
 
 
+def format_decider(v: dict) -> str:
+    """`classifier (0.93)` / `AI agent (3 tool calls)` / `rules`"""
+    by = v.get("decided_by")
+    score = v.get("classifier_score")
+    if by == "classifier":
+        return f"classifier ({score:.2f})" if isinstance(score, (int, float)) else "classifier"
+    if by == "agent":
+        n = v.get("tool_calls")
+        return "AI agent" + (f" ({n} tool call{'s' if n != 1 else ''})" if isinstance(n, int) else "")
+    return "rules" if by == "rules" else "unknown"
+
+
 def format_action(action: dict) -> str:
     kind = (action or {}).get("type")
     if kind == "revert_hunks":
@@ -53,19 +65,18 @@ def render_verdict(v: dict, path: str = None) -> str:
     icon = ICONS.get(v.get("verdict"), "⚪")
     target = path or v.get("change_id", "")
     lines = [f"\n{icon} **{v.get('verdict', '?')}** · {v.get('confidence', '?')} confidence — `{target}`\n"]
+    lines.append(f"- **Decided by:** {format_decider(v)}")
     lines.append(f"- **Reason:** {v.get('reason', '').strip()}")
     for ev in v.get("evidence") or []:
         lines.append(f"- **Evidence:** hunk {ev.get('hunk_id')} · `{shorten(ev.get('text', ''))}`")
     sources = v.get("sources") or []
     lines.append("- **Sources:** " + ("; ".join(format_source(s) for s in sources) if sources else "none"))
-    notes = v.get("matched_note_ids") or []
-    lines.append("- **Matched notes:** " + (", ".join(notes) if notes else "none"))
     lines.append(f"- **Recommended:** {format_action(v.get('recommended_action'))}")
     return "\n".join(lines) + "\n\n"
 
 
 def render_alert(level: str, title: str) -> str:
-    """`THEIRS: ssh/authorized_keys` -> `🔴 **THEIRS** — ssh/authorized_keys`"""
+    """`DANGEROUS: ssh/authorized_keys` -> `🔴 **DANGEROUS** — ssh/authorized_keys`"""
     icon = LEVEL_ICONS.get(level, "⚪")
     verdict, _, path = (title or "").partition(": ")
     if path:

@@ -13,7 +13,7 @@ MITRE ATT&CK: T1486 (Data Encrypted for Impact), tactic Impact.
 - No change note can explain why a readable document turned into random data.
 
 ## 2. Response
-- Treat it as THEIRS with high confidence. Do not pay and do not contact the address in the note.
+- Treat it as DANGEROUS with high confidence. Do not pay and do not contact the address in the note.
 - Keep the host isolated from the network; keep the local agent running.
 - Restore each encrypted file completely from the last clean backup (restore_file, not a hunk
   revert: an encrypted file has no readable lines to revert).

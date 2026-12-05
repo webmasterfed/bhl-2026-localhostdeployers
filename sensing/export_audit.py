@@ -135,8 +135,9 @@ def _verdict_block(v: dict) -> list[str]:
         out += [f"> {v['reason']}", ""]
     for e in v.get("evidence") or []:
         out.append(f"- Evidence, hunk {e.get('hunk_id')}: `{_short(e.get('text', ''), 100)}`")
-    if v.get("matched_note_ids"):
-        out.append(f"- Matched change notes: {', '.join(v['matched_note_ids'])}")
+    if v.get("decided_by"):
+        score = v.get("classifier_score")
+        out.append(f"- Decided by: {v['decided_by']}" + (f" (classifier score {score})" if score is not None else ""))
     for s in v.get("sources") or []:
         tid = f" ({s['technique_id']})" if s.get("technique_id") else ""
         out.append(f"- Source: `{s.get('source_file')}` {s.get('section', '')}{tid}")

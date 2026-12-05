@@ -1,4 +1,4 @@
-"""Verdict validation (CONTRACTS §6). Pure functions, no I/O.
+"""Verdict validation (CONTRACTS §6). Pure functions, no I/O. Change notes play no part.
 
 Always validate against the FULL change (never the copy truncated for the LLM).
 """
@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-VERDICTS = ("OURS", "UNEXPLAINED", "THEIRS")
+VERDICTS = ("SAFE", "REVIEW", "DANGEROUS")
+DECIDED_BY = ("rules", "classifier", "agent")
 CONFIDENCES = ("low", "medium", "high")
 ACTION_TYPES = ("accept", "revert_hunks", "restore_file", "ask_human")
 MIN_FRAGMENT = 8
@@ -38,54 +39,25 @@ def evidence_in_hunk(change: dict, hunk_id: int, text: str) -> bool:
                for t in hunk_texts(change, hunk_id))
 
 
-_GENERIC = {"ssh", "rsa", "ed25519", "ecdsa", "added", "changed", "change", "file", "line", "true", "false", "with",
-            "from", "that", "this", "because", "user", "new", "the", "and", "for"}
-
-
-def tokens(text: str) -> set[str]:
-    import re
-    return {t for t in re.findall(r"[a-z0-9][a-z0-9_.-]{2,}", str(text).lower()) if t not in _GENERIC}
-
-
-def hunk_coverage(change: dict, note_texts: dict[str, str]) -> tuple[set[str], list[tuple[int, str]]]:
-    """Which notes share a distinctive word with each hunk that adds lines, and which such hunks no note covers.
-
-    Returns (matched note ids, [(hunk_id, first added line)] of uncovered hunks)."""
-    note_tokens = {nid: tokens(t) for nid, t in note_texts.items()}
-    matched: set[str] = set()
-    uncovered: list[tuple[int, str]] = []
-    for h in change.get("hunks") or []:
-        added = [ln.get("text", "") for ln in h.get("lines") or [] if ln.get("op") == "+"]
-        if not added:
-            continue
-        toks = set().union(*(tokens(a) for a in added))
-        hit = {nid for nid, nt in note_tokens.items() if toks & nt}
-        if hit:
-            matched |= hit
-        else:
-            uncovered.append((h["hunk_id"], added[0]))
-    return matched, uncovered
-
-
 def validate_verdict(
     verdict: dict,
     change: dict,
     seen_sources: Iterable[tuple[str, str]],
-    seen_note_ids: Iterable[str],
-    note_texts: dict[str, str] | None = None,
     *,
-    ours_needs_note: bool = True,
+    decided_by: str | None = None,
 ) -> list[str]:
     """Return a list of human-readable errors (empty list = valid).
 
-    ours_needs_note=False is for verdicts decided by the trained classifier: there OURS rests on the
-    model's prediction, not on a change note; every other check still applies."""
+    Rules (CONTRACTS §6): evidence lines must exist in that hunk; sources must have been returned by a
+    tool in this run; hunk_ids must belong to the change; DANGEROUS needs >=1 evidence line (unless the file has no text hunks) and >=1 source;
+    SAFE decided by the agent needs >=1 evidence line (a SAFE from the classifier rests on its score).
+    `decided_by` defaults to verdict["decided_by"]."""
     errors: list[str] = []
     if not isinstance(verdict, dict):
         return ["verdict must be an object"]
+    decided_by = decided_by or verdict.get("decided_by")
 
     sources_seen = {(f, norm(s)) for f, s in seen_sources}
-    notes_seen = set(seen_note_ids)
     valid_hunks = set(hunk_ids(change))
 
     v = verdict.get("verdict")
@@ -110,14 +82,6 @@ def validate_verdict(
         elif not evidence_in_hunk(change, e["hunk_id"], e["text"]):
             errors.append(f"evidence[{i}]: text not found verbatim in hunk {e['hunk_id']}: {str(e['text'])[:80]!r}")
 
-    notes = verdict.get("matched_note_ids", [])
-    if not isinstance(notes, list):
-        errors.append("matched_note_ids must be a list")
-        notes = []
-    for n in notes:
-        if n not in notes_seen:
-            errors.append(f"matched_note_ids: {n!r} was not returned by get_change_notes in this run")
-
     sources = verdict.get("sources", [])
     if not isinstance(sources, list):
         errors.append("sources must be a list")
@@ -141,66 +105,56 @@ def validate_verdict(
             if bad:
                 errors.append(f"recommended_action.hunk_ids {bad} do not exist (hunks: {sorted(valid_hunks)})")
 
-    if v == "THEIRS" and not sources:
-        errors.append("THEIRS requires at least one source from search_playbooks/get_technique")
-    if v == "OURS" and not notes and ours_needs_note:
-        errors.append("OURS requires at least one matched_note_ids entry")
-    if v == "OURS" and notes and note_texts is not None:
-        _, unc = hunk_coverage(change, {n: note_texts[n] for n in notes if n in note_texts})
-        if unc:
-            errors.append("OURS is wrong: hunk(s) " + ", ".join(str(i) for i, _ in unc) +
-                          " add lines that none of the matched notes explain; use UNEXPLAINED or THEIRS "
-                          "and revert those hunks")
+    if "decided_by" in verdict and verdict["decided_by"] not in DECIDED_BY:
+        errors.append(f"decided_by must be one of {list(DECIDED_BY)}")
+    score = verdict.get("classifier_score")
+    if score is not None and not (isinstance(score, (int, float)) and not isinstance(score, bool)
+                                  and 0.0 <= score <= 1.0):
+        errors.append("classifier_score must be a number between 0 and 1, or null")
+
+    if v == "DANGEROUS":
+        if not evidence and valid_hunks:     # an encrypted/binary file has no lines to quote
+            errors.append("DANGEROUS requires at least one evidence line (hunk_id + line number)")
+        if not sources:
+            errors.append("DANGEROUS requires at least one source from search_playbooks/get_technique")
+    if v == "SAFE" and decided_by == "agent" and not evidence and valid_hunks:
+        errors.append("SAFE requires at least one evidence line (hunk_id + line number) showing why it is routine")
 
     return errors
 
 
-def is_valid(verdict: dict, change: dict, seen_sources, seen_note_ids, note_texts=None) -> bool:
-    return not validate_verdict(verdict, change, seen_sources, seen_note_ids, note_texts)
+def is_valid(verdict: dict, change: dict, seen_sources, **kw) -> bool:
+    return not validate_verdict(verdict, change, seen_sources, **kw)
 
 
-def forced_unexplained(change_id: str, errors: list[str], reason: str | None = None) -> dict[str, Any]:
-    """Fallback verdict used when the model fails validation twice (§6)."""
+def forced_review(change_id: str, errors: list[str], reason: str | None = None, *, decided_by: str = "rules",
+                  classifier_score: float | None = None, evidence: list[dict] | None = None) -> dict[str, Any]:
+    """Fallback verdict when the model fails validation twice or cannot run (§6): REVIEW, ask the operator."""
     return {
         "change_id": change_id,
-        "verdict": "UNEXPLAINED",
+        "verdict": "REVIEW",
         "confidence": "low",
         "reason": reason or "Automatic verdict could not be validated; operator review required.",
-        "evidence": [],
-        "matched_note_ids": [],
+        "evidence": list(evidence or []),
         "sources": [],
         "recommended_action": {"type": "ask_human"},
+        "decided_by": decided_by,
+        "classifier_score": classifier_score,
         "validation_errors": list(errors),
     }
 
 
-_RANK = {"OURS": 0, "UNEXPLAINED": 1, "THEIRS": 2}
+_RANK = {"SAFE": 0, "REVIEW": 1, "DANGEROUS": 2}
 
 
-def narrow_revert(v: dict, change: dict, note_texts: dict[str, str] | None) -> None:
-    """Small models revert every hunk they mention. Keep only hunks that the matched notes do NOT explain
-    (plus hunks that only remove lines), so a legitimate edit in the same file survives the revert."""
-    act = v.get("recommended_action") or {}
-    if act.get("type") != "revert_hunks" or note_texts is None or v.get("verdict") == "OURS":
-        return
-    matched = {n: note_texts[n] for n in v.get("matched_note_ids") or [] if n in note_texts}
-    _, unc = hunk_coverage(change, matched)
-    bad = {i for i, _ in unc} | {h["hunk_id"] for h in change.get("hunks") or []
-                                 if not any(ln.get("op") == "+" for ln in h.get("lines") or [])}
-    keep = [h for h in act.get("hunk_ids") or [] if h in bad]
-    if keep and keep != act["hunk_ids"]:
-        v["recommended_action"] = {"type": "revert_hunks", "hunk_ids": keep}
-
-
-def normalise(verdict: dict, change: dict, note_texts: dict[str, str] | None = None) -> dict:
-    """Post-process a validated LLM verdict.
+def normalise(verdict: dict, change: dict) -> dict:
+    """Post-process a validated agent verdict.
 
     If the model also gave optional per-hunk judgements (`hunk_verdicts`), the overall verdict is the
-    worst across hunks and a revert action covers only the non-OURS hunks. The field is then dropped
+    worst across hunks and a revert action covers only the non-SAFE hunks. The field is then dropped
     so the stored verdict matches CONTRACTS §6 exactly.
     """
     v = dict(verdict)
-    narrow_revert(v, change, note_texts)
     hv = v.pop("hunk_verdicts", None)
     if isinstance(hv, list) and hv:
         valid = set(hunk_ids(change))
@@ -208,11 +162,10 @@ def normalise(verdict: dict, change: dict, note_texts: dict[str, str] | None = N
         per = {k: x for k, x in per.items() if k in valid and x in _RANK}
         if per:
             worst = max(per.values(), key=_RANK.get)
-            bad = sorted(k for k, x in per.items() if x != "OURS")
+            bad = sorted(k for k, x in per.items() if x != "SAFE")
             if _RANK[worst] > _RANK.get(v.get("verdict"), 0):
                 v["verdict"] = worst
             act = v.get("recommended_action") or {}
-            if bad and act.get("type") in ("revert_hunks", "ask_human", "accept") and v["verdict"] != "OURS":
-                v["recommended_action"] = {"type": "revert_hunks", "hunk_ids": bad} \
-                    if v["verdict"] == "THEIRS" or act.get("type") == "revert_hunks" else act
+            if bad and act.get("type") in ("revert_hunks", "ask_human", "accept") and v["verdict"] != "SAFE":
+                v["recommended_action"] = {"type": "revert_hunks", "hunk_ids": bad}                     if v["verdict"] == "DANGEROUS" or act.get("type") == "revert_hunks" else act
     return v
