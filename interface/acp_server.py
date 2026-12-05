@@ -276,6 +276,10 @@ class AcpAgent:
         return f"{session.turn}_{raw_id}"
 
     async def _send_text(self, session: Session, text: str) -> None:
+        # Air concatenates consecutive text chunks and renders Markdown, where a single
+        # newline is only a soft break. End every chunk with a blank line so each brain
+        # event (heartbeat, result, verdict card) starts as its own paragraph.
+        text = text.rstrip("\n") + "\n\n" if text.strip() else ""
         if text:
             await self._update(session, {"sessionUpdate": "agent_message_chunk",
                                          "content": {"type": "text", "text": text}})
