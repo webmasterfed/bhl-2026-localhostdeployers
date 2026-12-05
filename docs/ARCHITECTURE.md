@@ -71,4 +71,5 @@ Local data (offline):
 - **Change notes as ground truth for "ours".** A cheap, human-readable signal that works without any network.
 - **Knowledge as tools, not training.** The LLM looks things up and must cite them. A new runbook is one `.md` file
   plus an offline rebuild, and a new tool is one dict in a `TOOLS` list.
-- **Small local model** (`qwen3.5:4b` via Ollama), sized for an i5 / 16 GB laptop with no GPU.
+- **Small local model** (`qwen3.5:4b` via Ollama), sized for an i5 / 16 GB laptop. It runs on the CPU, and a small
+  GPU (measured: GTX 1650 4 GB) makes verdicts faster.
