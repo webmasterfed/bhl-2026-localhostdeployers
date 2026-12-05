@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "source_file": "knowledge/data/runbooks/ransomware.md",
+      "section": "## 2. Response",
+      "technique_id": "T1486",
+      "title": "Data Encrypted for Impact",
+      "snippet": "Isolate the host, do not reboot, restore affected files from known-good backups, identify the encrypting process.",
+      "score": 0.88
+    }
+  ]
+}

@@ -293,7 +293,7 @@ Required `details` keys (black-box mode):
 | Fully autonomous **offline** on a laptop | Everything local; MITRE downloaded once beforehand; deps installed in `.venv`. **Demo with Wi-Fi off.** | all |
 | ACP over **stdio** + `~/.jetbrains/acp.json`, fully testable in JetBrains Air | `run_agent.py`, `config/acp.json.example` | P1 |
 | Online repo, link emailed to katarzyna.kowalska@best.pw.edu.pl by **Sat 14:00**, subject `[BHL][AI][Team name]` | ⚠️ deadline already passed at plan time — send **now** if not done | team lead |
-| Project documentation **including the dataset used** | `README.md`, `docs/DATASETS.md`, `docs/ARCHITECTURE.md` | P4 |
+| Project documentation **including the dataset used** | `../README.md`, `docs/DATASETS.md`, `docs/ARCHITECTURE.md` | P4 |
 | Presentation emailed by **Sun 11:45** (same address) | slides | P4 |
 | If any external/non-local component is used (e.g. bigger model on a stronger machine) → say in presentation it runs offline with proper hardware | slide "Hardware & offline" | P4 |
 | Final pitch: 5 min + 3 min Q&A | rehearsed demo script | P4 + all |

@@ -1,0 +1,30 @@
+{
+  "verdict_id": "vrd_5",
+  "change_id": "chg_12",
+  "verdict": "THEIRS",
+  "confidence": "high",
+  "reason": "Two keys were added to ssh/authorized_keys. The change notes declare only one of them (note_2: Ania added a backup user key, matches ania@backup in hunk 1). The second key, root@kali in hunk 2, is not mentioned in any note and matches the SSH authorized-keys persistence technique (T1098.004).",
+  "evidence": [
+    {
+      "hunk_id": 2,
+      "text": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDSk03vrVJUEHYF+AuT1O6xwmClOGU0o/UFig5cVrcdlLerc5Eq8vQiYp3Ahco4US6JwzZGvA+LEaLHk+NGY24KQVIG3v5aWNnMm6vELCslh23HQq3PLVb8sdFavaF+3ki35MGIWdXuRjINb3otehX06OcK0p7BZmRo5HGvneuhohh/kbP+fXX5k4IVABCE5QdVGF2zfib/A7cCdcTe+nZyrF8C/4vkksm3uxJomQSHNO3JeJpF/iOwu0+JnKsxFyZliPJ5x+wWhLuIdr2O7ILcDtp2JtPp9CFqhETd5XwkFwak/CPrIXB18z014GH5h8msf9ge6zkXrijOfjEmdWMl5x9CoiIOUdlPPaDe8c8XaFZbMD93xtKbt1I/3b+Z9Uwr9fd0GB0Hpj4+TU1PuU6dvd5wCyv3slYXLulIqNV2IeO76M+HzG4/YiQIxn+16Hx2Yc96lkNoUyOazjzwJ0NFUZmtUiFnjMRNxQMgxJjzlJF8IU6cMQUEtIHLQV2Le4s= root@kali"
+    }
+  ],
+  "matched_note_ids": [
+    "note_2"
+  ],
+  "sources": [
+    {
+      "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
+      "section": "## 2. Response",
+      "technique_id": "T1098.004"
+    }
+  ],
+  "recommended_action": {
+    "type": "revert_hunks",
+    "hunk_ids": [
+      2
+    ]
+  },
+  "created_at": "2026-12-05T15:14:20Z"
+}
