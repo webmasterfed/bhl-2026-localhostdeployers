@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data (datasets, MITRE downloads, local outputs)
+data/
+.idea/
