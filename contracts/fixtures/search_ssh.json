@@ -2,27 +2,27 @@
   "results": [
     {
       "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
-      "section": "## 2. Response",
-      "technique_id": "T1098.004",
-      "title": "Account Manipulation: SSH Authorized Keys",
-      "snippet": "Do not delete the whole file: remove only the unexplained key lines and keep keys that are covered by a change note. Rotate credentials of the affected account, check the same key on other hosts, and look for other persistence (cron jobs, new users) added around the same time.",
-      "score": 0.82
-    },
-    {
-      "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
       "section": "## 1. Indicators",
       "technique_id": "T1098.004",
       "title": "Account Manipulation: SSH Authorized Keys",
-      "snippet": "A new line in authorized_keys that no team member announced in the change notes. Comments such as root@kali, root@localhost or a random hostname are typical for attacker tooling. A key appended at the very end of the file, outside the managed sections, is suspicious.",
-      "score": 0.74
+      "snippet": "- A new line in authorized_keys that no team member announced in the change notes. - Comments such as root@kali, root@localhost or a random hostname are typical for attacker tooling. - A key appended at the very end of the file, outside the managed sections, is suspicious. - An RSA key appearing in a file where the team only uses ed25519 keys. - Several keys added at once while the change...",
+      "score": 0.89
+    },
+    {
+      "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
+      "section": "## 2. Response",
+      "technique_id": "T1098.004",
+      "title": "Account Manipulation: SSH Authorized Keys",
+      "snippet": "Do not delete the whole file: remove only the unexplained key lines and keep keys that are covered by a change note. Rotate credentials of the affected account, check the same key on other hosts, and look for other persistence (cron jobs, new users) added around the same time. - Revert only the hunk that contains the unknown key; accept hunks that match a change note. - If the file was...",
+      "score": 0.88
     },
     {
       "source_file": "knowledge/data/enterprise-attack.json",
       "section": "T1098.004 Account Manipulation: SSH Authorized Keys",
       "technique_id": "T1098.004",
       "title": "Account Manipulation: SSH Authorized Keys",
-      "snippet": "Adversaries may modify the SSH authorized_keys file to maintain persistence on a victim host. Linux distributions and macOS commonly use key-based authentication to secure the authentication process of SSH sessions for remote management.",
-      "score": 0.61
+      "snippet": "Adversaries may modify the SSH authorized_keys file to maintain persistence on a victim host. Linux distributions, macOS, and ESXi hypervisors commonly use key-based authentication to secure the authentication process of SSH sessions for remote management. The authorized_keys file in SSH specifies the SSH keys that can be used for logging into the user account for which the file is configured....",
+      "score": 0.88
     }
   ]
 }

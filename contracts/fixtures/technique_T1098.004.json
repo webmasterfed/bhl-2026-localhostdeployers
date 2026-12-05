@@ -1,11 +1,11 @@
 {
   "technique_id": "T1098.004",
   "name": "Account Manipulation: SSH Authorized Keys",
-  "description": "Adversaries may modify the SSH authorized_keys file to maintain persistence on a victim host. Linux distributions and macOS commonly use key-based authentication to secure the authentication process of SSH sessions for remote management. The authorized_keys file in SSH specifies the SSH keys that can be used for logging into the user account for which the file is configured.",
+  "description": "Adversaries may modify the SSH authorized_keys file to maintain persistence on a victim host. Linux distributions, macOS, and ESXi hypervisors commonly use key-based authentication to secure the authentication process of SSH sessions for remote management. The authorized_keys file in SSH specifies the SSH keys that can be used for logging into the user account for which the file is configured. This file is usually found in the user's home directory under &lt;user-home&gt;/.ssh/authorized_keys (or, on ESXi, /etc/ssh/keys-/authorized_keys). Users may edit the system’s SSH config file to modify the directives PubkeyAuthentication and RSAAuthentication to the value yes to ensure public key and RSA authentication are enabled, as well as modify the directive PermitRootLogin to the value yes to enable root authentication via SSH. The SSH config file is usually located under /etc/ssh/sshd_config. Adversaries may modify SSH authorized_keys files directly with scripts or shell commands to add their own adversary-supplied public keys. In cloud environments, adversaries may be able to modify the SSH authorized_keys file of a particular virtual machine via the command line interface or rest...",
   "mitigations": [
-    "M1042 Disable or Remove Feature or Program: Disable SSH if it is not necessary on a host or restrict SSH access for specific users/groups.",
-    "M1022 Restrict File and Directory Permissions: Ensure only valid users can modify authorized_keys files.",
-    "M1018 User Account Management: Restrict access to authorized_keys files and the processes that can modify them."
+    "M1018 User Account Management: In cloud environments, ensure that only users who explicitly require the permissions to update instance metadata or configurations can do so.",
+    "M1022 Restrict File and Directory Permissions: Restrict access to the authorized_keys file.",
+    "M1042 Disable or Remove Feature or Program: Disable SSH if it is not necessary on a host or restrict SSH access for specific users/groups using /etc/ssh/sshd_config. Setting the PermitRootLogin directive to no will prevent the root user from logging in via SSH."
   ],
   "source_file": "knowledge/data/enterprise-attack.json",
   "section": "T1098.004 Account Manipulation: SSH Authorized Keys"
