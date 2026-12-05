@@ -97,14 +97,14 @@ class AcpEndToEnd(unittest.TestCase):
         self.assertIn("heartbeat", s["text"])
 
     def test_every_text_event_is_its_own_paragraph(self):
-        # Air joins chunks and renders Markdown: each chunk must end with a blank line,
+        # Air joins chunks and renders Markdown: each chunk must start with a blank line,
         # otherwise heartbeat / results / verdict cards run together on one line.
         s = run("/watch", cancel_after=1.5)
         chunks = [u["content"]["text"] for u in s["updates"] if u["sessionUpdate"] == "agent_message_chunk"]
         self.assertGreater(len(chunks), 1)
         for c in chunks:
-            self.assertTrue(c.endswith("\n\n"), repr(c))
-            self.assertFalse(c.endswith("\n\n\n"), repr(c))
+            self.assertTrue(c.startswith("\n\n"), repr(c))
+            self.assertFalse(c.startswith("\n\n\n"), repr(c))
 
 
 if __name__ == "__main__":

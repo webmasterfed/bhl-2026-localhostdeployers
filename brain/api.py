@@ -32,7 +32,7 @@ class Brain:
         self.registry = registry or Registry(self.config)
         self.backend = self.registry.backend
         self.poll_seconds = 2.0
-        self.heartbeat_seconds = 60.0
+        self.heartbeat_seconds = 300.0
         self._perm_n = 0
         self._history: dict[str, list[dict]] = {}
 
@@ -283,6 +283,7 @@ class Brain:
                     log.warning("reset_processing failed: %s", exc)
             await emit({"type": "text", "text": "👁 Watch mode started — polling for changes.\n"})
             last_hb = time.monotonic()
+            last_pending = None                 # heartbeat is sent only when the pending count changes
             while not cancelled.is_set():
                 try:
                     res = await self._call(self._tool, "list_pending_changes", limit=10)
@@ -298,7 +299,10 @@ class Brain:
                 if time.monotonic() - last_hb >= self.heartbeat_seconds:
                     last_hb = time.monotonic()
                     st = await self._call(self._tool, "get_status")
-                    await emit({"type": "text", "text": f"👁 watching — {st.get('pending', 0)} pending\n"})
+                    pending = st.get("pending", 0)
+                    if pending != last_pending:
+                        last_pending = pending
+                        await emit({"type": "text", "text": f"👁 watching — {pending} pending\n"})
                 try:
                     await asyncio.wait_for(cancelled.wait(), timeout=self.poll_seconds)
                 except asyncio.TimeoutError:
