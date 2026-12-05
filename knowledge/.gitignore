@@ -1,0 +1,4 @@
+# MITRE source JSON is 55 MB: fetched by `python -m knowledge.build_index --download`
+data/enterprise-attack.json
+*.part
+*.db.tmp
