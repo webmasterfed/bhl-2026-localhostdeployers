@@ -1,0 +1,46 @@
+EXAMPLE LOGISTICS - OPERATIONS PROCEDURES (web-01)
+Version 3.2, maintained by the ops team
+
+1. DAILY CHECKS
+   1.1 Check that the web service answers on its configured port.
+   1.2 Check free disk space on /var and /mnt/backup (alert below 15%).
+   1.3 Read the overnight backup log in /var/log/backup.log.
+   1.4 Confirm the log rotation job ran at 03:15.
+
+2. CHANGE MANAGEMENT
+   2.1 Every change to a protected file must be announced in the
+       change notes file before or right after it is made.
+   2.2 A note has the form: date time | author | path | reason.
+   2.3 Changes without a note are treated as unexplained and are
+       reviewed by the on-call engineer.
+   2.4 SSH keys are added only after approval by the ops lead.
+
+3. INCIDENT RESPONSE (NO NETWORK)
+   3.1 Disconnect the host from external networks if an attack is
+       suspected. Keep the local agent running.
+   3.2 Do not reboot the machine before evidence is collected.
+   3.3 Use the local agent to list changes and their verdicts.
+   3.4 Revert only the changes judged THEIRS, after operator approval.
+   3.5 Record every action in the incident log with time and author.
+
+4. BACKUPS
+   4.1 Full backup every night at 02:00 to the backup server.
+   4.2 Keep 14 daily and 8 weekly copies.
+   4.3 Test a restore at least once a month.
+   4.4 Backups are kept offline on a removable drive once a week.
+
+5. CONTACTS
+   On-call engineer: phone list in the red folder, ops room.
+   Ops lead: Jan Kowalski (synthetic).
+   Finance: invoices are approved by the finance manager only.
+
+6. PAYMENT DATA
+   6.1 The bank account on invoices may be changed only by finance,
+       with written approval of two people.
+   6.2 Any unannounced change of bank details is a security incident.
+
+7. RECOVERY ORDER
+   7.1 Restore SSH access for administrators.
+   7.2 Restore the web service configuration and logging.
+   7.3 Restore scheduled jobs (backup, log rotation).
+   7.4 Restore documents and templates from the latest clean backup.

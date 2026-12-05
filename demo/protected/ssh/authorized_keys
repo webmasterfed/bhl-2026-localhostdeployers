@@ -1,0 +1,14 @@
+# authorized_keys for host web-01 (managed by ops team)
+# Format: <key-type> <base64-key> <comment>. One key per line.
+#
+# --- administrators ---
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDyjNHLX++F6ASk4kzLmBfuga8uAsrbAJ64tlZPqSJ4M admin@ops-laptop
+# --- automation ---
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILy67NguzP872fvLhNf1DHJCGTTb8Ej2dT7p8IDNnfXN deploy@ci-runner
+# --- backup ---
+#
+# Every new key must be approved by the ops lead and announced in change notes.
+# Review schedule: quarterly (next review 2027-03-01).
+# Removed keys are archived in the ops vault.
+# Contact: ops@example.internal
+# End of managed section.

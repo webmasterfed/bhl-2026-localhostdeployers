@@ -1,0 +1,26 @@
+# web-01 application configuration
+# Owner: ops team. Announce every change in demo/change_notes.md.
+
+server:
+  host: 0.0.0.0
+  port: 80
+  workers: 4
+  timeout_seconds: 30
+  max_body_size_mb: 10
+
+database:
+  host: db.internal
+  port: 5432
+  name: shop
+  user: shop_app
+  pool_size: 10
+
+cache:
+  enabled: true
+  ttl_seconds: 300
+
+logging:
+  enabled: true
+  level: info
+  path: /var/log/app/app.log
+  retention_days: 30

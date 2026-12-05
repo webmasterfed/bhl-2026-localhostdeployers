@@ -1,0 +1,11 @@
+# crontab for web-01 (managed by ops team)
+# m h dom mon dow command
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=ops@example.internal
+
+# nightly backup of application data
+0 2 * * * /usr/local/bin/backup.sh --target /mnt/backup >> /var/log/backup.log 2>&1
+
+# rotate application logs
+15 3 * * * /usr/sbin/logrotate /etc/logrotate.conf
