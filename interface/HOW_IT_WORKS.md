@@ -15,7 +15,7 @@ JetBrains Air ──stdin──▶ run_agent.py ──▶ jsonrpc.py ──▶ a
 * Every message is **one line of JSON** (JSON-RPC 2.0).
 * We are a **translator**: Air's messages → calls to the Brain;
   the Brain's events → messages Air can show.
-* The Brain is swappable: `AGENT_BRAIN=echo` (now), `mock` (Part 5),
+* The Brain is swappable: `AGENT_BRAIN=echo` , `mock` (default),
   `real` (P3's brain, at M1).
 
 ## Files
@@ -24,12 +24,16 @@ JetBrains Air ──stdin──▶ run_agent.py ──▶ jsonrpc.py ──▶ a
 |---|---|---|
 | `../run_agent.py` | 1 | Entry point Air runs. Protects stdout, sets up logging, starts the server. |
 | `jsonrpc.py` | 2 | The "wire": reads/writes JSON lines, matches answers to questions. |
-| `acp_server.py` | 2 | The 4 ACP methods + session state. |
-| `echo_brain.py` | 2 | Temporary brain that repeats your message. |
-| `test_client.py` | 2 | Fake Air for the terminal. Lets us test without the IDE. |
-| `mock_brain.py` | 5 | (todo) Replays canned events, asks one permission, alerts in /watch. |
-| `render.py` | 8 | (todo) Turns a verdict into a short 🔴/🟡/🟢 card. |
-| `README.md` | 9 | (todo) How to connect Air. |
+| `acp_server.py` | 2, 6, 7 | The ACP methods, event translation, permission gate. |
+| `echo_brain.py` | 2 | Simplest brain: repeats your message (`AGENT_BRAIN=echo`). |
+| `test_client.py` | 4 | Fake Air for the terminal. |
+| `mock_brain.py` | 5 | Replays the recorded demo scenario (`AGENT_BRAIN=mock`, default). |
+| `dev_fixtures/` | 5 | The recorded events + permission request the mock replays. |
+| `render.py` | 8 | Turns a verdict into a short 🔴/🟡/🟢 card. |
+| `audit.py` | 7 | Writes permission decisions to P2's audit log (stub until P2 merges). |
+| `tests/` | — | Unit tests for cards + end-to-end ACP tests. |
+| `README.md` | 9 | How to connect Air. |
+| `../config/acp.json.example` | 9 | What to paste into `~/.jetbrains/acp.json`. |
 
 ## Part 1 — `run_agent.py`: keep stdout clean
 
@@ -86,3 +90,22 @@ so we never handle messages one-after-another-and-wait.
 * **JSON-RPC**: "call a function by sending JSON": method name + params, get a result back.
 * **session/update**: how we stream text, tool activity and alerts to Air while a turn runs.
 * **stopReason**: why a turn ended (`end_turn` = finished normally, `cancelled` = Stop pressed).
+
+## Parts 5–8 in one paragraph each
+
+**Mock brain (`mock_brain.py`).** Reads the recorded events P3 wrote and sends
+them one by one with a small pause. After the red alert it asks for permission
+and replaces the recorded "Reverted" line with what the operator really chose.
+
+**Event translation (`AcpAgent._emit`).** `text` → chat text; `tool_start` →
+`tool_call` (shows a running tool); `tool_end` → `tool_call_update`
+(done/failed + summary); `verdict` + the `alert` that follows → one card.
+The verdict is held for a moment because only the alert knows the file path.
+
+**Permission gate (`AcpAgent._ask_permission`).** Shows the proposed change as a
+tool call with a diff, then sends `session/request_permission` with
+Approve/Reject and waits. Whichever comes first wins: the answer, Stop, or a
+10-minute timeout. Only "Approve" counts as approved. Both the question and the
+answer go to the audit log.
+
+**Verdict card (`render.py`).** Pure functions, no I/O, so they are easy to test.
