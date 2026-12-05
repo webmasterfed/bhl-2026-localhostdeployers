@@ -234,11 +234,92 @@ def test_accept_change_becomes_baseline(w, protected):
     assert "already accepted" in actions.accept_change(cid)["error"]
 
 
-def test_accept_refused_if_file_changed_again(w, protected):
-    write(protected, "app/config.yaml", "server:\n  port: 8080\n")
+LEGIT = KEYS.replace("# --- backup ---\n", f"# --- backup ---\n{ANIA}\n")
+ATTACKED = LEGIT.replace(f"{ANIA}\n", f"{ANIA}\n{EVIL}\n")  # right next to the legit line
+
+
+def legit_then_attack(w, protected, claim_second=True):
+    """Operator adds a key, the brain picks it up, then an attacker adds one next to it."""
+    write(protected, "ssh/authorized_keys", LEGIT)
+    c1 = w.process_path("ssh/authorized_keys")
+    db.claim_pending(10)
+    write(protected, "ssh/authorized_keys", ATTACKED)
+    c2 = w.process_path("ssh/authorized_keys")
+    assert c2 != c1
+    if claim_second:
+        db.claim_pending(10)
+    return c1, c2
+
+
+def test_accept_older_change_after_attack_then_revert(w, protected):
+    c1, c2 = legit_then_attack(w, protected)
+    pv = actions.preview(c1, {"type": "accept"})
+    assert pv["old_text"] == KEYS and pv["new_text"] == LEGIT  # known-good before -> after
+    r = actions.accept_change(c1)
+    assert r["ok"], r
+    assert (protected / "ssh/authorized_keys").read_text() == ATTACKED  # accept never writes the file
+    assert db.get_baseline("ssh/authorized_keys")["sha256"] == sha256_bytes(LEGIT.encode())
+    assert w.process_path("ssh/authorized_keys") is None  # no new alert
+    (hunk,) = db.get_change(c2)["hunks"]  # still diffed against the old baseline: ANIA + EVIL
+    r = actions.revert_hunks(c2, [hunk["hunk_id"]])
+    assert r["ok"], r
+    assert (protected / "ssh/authorized_keys").read_text() == LEGIT  # attack gone, accepted key kept
+    assert w.process_path("ssh/authorized_keys") is None
+
+
+def test_restore_after_accepting_older_change_keeps_it(w, protected):
+    c1, c2 = legit_then_attack(w, protected)
+    assert actions.accept_change(c1)["ok"]
+    assert actions.preview(c2, {"type": "restore_file"})["new_text"] == LEGIT
+    r = actions.restore_file(c2)
+    assert r["ok"] and r["restored_from"] == db.get_baseline("ssh/authorized_keys")["backup_id"]
+    assert (protected / "ssh/authorized_keys").read_text() == LEGIT
+
+
+def test_accept_rediffs_newer_unclaimed_change(w, protected):
+    c1, c2 = legit_then_attack(w, protected, claim_second=False)
+    assert actions.accept_change(c1)["ok"]
+    ev = db.get_change(c2)
+    assert ev["status"] == "pending" and ev["old_sha256"] == sha256_bytes(LEGIT.encode())
+    plus = [l["text"] for h in ev["hunks"] for l in h["lines"] if l["op"] == "+"]
+    assert plus == [EVIL]  # only the attacker's line is left to judge
+    assert actions.revert_hunks(c2, [1])["ok"]
+    assert (protected / "ssh/authorized_keys").read_text() == LEGIT
+
+
+def test_accept_refused_without_snapshot(w, protected):
+    import shutil
+    c1, _ = legit_then_attack(w, protected)
+    shutil.rmtree(baseline.snapshots_dir())
+    assert "not kept" in actions.accept_change(c1)["error"]
+    assert db.get_change(c1)["status"] == "processing"
+
+
+def test_accept_older_refused_once_newer_accepted(w, protected):
+    c1, c2 = legit_then_attack(w, protected)
+    assert actions.accept_change(c2)["ok"]  # operator blessed everything incl. the newer edit
+    assert "baseline both changed" in actions.accept_change(c1)["error"]
+
+
+def test_accept_refused_if_deleted_file_came_back(w, protected):
+    (protected / "app/config.yaml").unlink()
     cid = w.process_path("app/config.yaml")
     write(protected, "app/config.yaml", "server:\n  port: 6666\n")
-    assert "changed since detection" in actions.accept_change(cid)["error"]
+    assert "exists again" in actions.accept_change(cid)["error"]
+
+
+def test_revert_chosen_hunk_only_accepted_lines(w, protected):
+    write(protected, "app/config.yaml", "server:\n  port: 8080\n  workers: 4\n")
+    c1 = w.process_path("app/config.yaml")
+    db.claim_pending(10)
+    write(protected, "app/config.yaml", "server:\n  port: 8080\n  workers: 4\nlogging: off\n")
+    c2 = w.process_path("app/config.yaml")
+    db.claim_pending(10)  # picked up, so it keeps its hunks
+    assert actions.accept_change(c1)["ok"]
+    # c2 hunk 1 is the port line the operator just accepted, hunk 2 the attacker's line
+    assert "nothing to revert" in actions.revert_hunks(c2, [1])["error"]
+    assert actions.revert_hunks(c2, [2])["ok"]
+    assert (protected / "app/config.yaml").read_text() == "server:\n  port: 8080\n  workers: 4\n"
 
 
 def test_preview_writes_nothing(w, protected):

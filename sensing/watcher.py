@@ -154,6 +154,9 @@ class Watcher:
             max_diff_lines=self.max_diff_lines,
         )
 
+        if data is not None:
+            baseline.save_snapshot(data)  # lets accept_change bless this exact content later
+
         updated = False
         if latest and latest["status"] == "pending" and db.update_pending_change(latest["change_id"], event):
             change_id, updated = latest["change_id"], True

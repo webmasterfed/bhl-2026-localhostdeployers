@@ -195,19 +195,30 @@ def list_changes(status: str | None = None, limit: int = 50, *, path: str | None
 
 
 def claim_pending(limit: int = 10) -> list[dict]:
-    """Atomically take up to `limit` pending changes (oldest first) and mark them 'processing'."""
+    """Atomically take up to `limit` pending changes and mark them 'processing'.
+
+    Changes that look encrypted come first: they are judged without the model,
+    so their restore must not wait behind slow verdicts. The rest follow oldest first.
+    """
     with _tx() as c:
-        rows = c.execute(
-            f"SELECT * FROM changes WHERE status = 'pending' ORDER BY {_CHG_ORDER} LIMIT ?", (int(limit),)
-        ).fetchall()
-        for r in rows:
-            c.execute("UPDATE changes SET status = 'processing' WHERE change_id = ?", (r["change_id"],))
-    out = []
-    for r in rows:
-        ev = _row_to_event(r)
+        rows = c.execute(f"SELECT * FROM changes WHERE status = 'pending' ORDER BY {_CHG_ORDER}").fetchall()
+        events = [_row_to_event(r) for r in rows]
+        events.sort(key=lambda ev: not ev.get("looks_encrypted"))  # stable: oldest first within each group
+        picked = events[: max(0, int(limit))]
+        for ev in picked:
+            c.execute("UPDATE changes SET status = 'processing' WHERE change_id = ?", (ev["change_id"],))
+    for ev in picked:
         ev["status"] = "processing"
-        out.append(ev)
-    return out
+    return picked
+
+
+def reset_processing() -> int:
+    """Put changes stuck in 'processing' back to 'pending'. Returns how many.
+
+    The brain calls this when watch mode starts, so a brain that crashed or
+    restarted mid-judgement does not leave changes unjudged forever.
+    """
+    return _conn().execute("UPDATE changes SET status = 'pending' WHERE status = 'processing'").rowcount
 
 
 def set_change_status(change_id: str, status: str) -> None:

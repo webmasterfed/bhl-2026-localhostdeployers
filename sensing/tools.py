@@ -81,7 +81,8 @@ def get_status(**_ignored) -> dict:
 TOOLS: list[dict] = [
     {
         "name": "list_pending_changes",
-        "description": "Get new file changes that nobody has reviewed yet (oldest first). "
+        "description": "Get new file changes that nobody has reviewed yet: files that look encrypted first, "
+                       "then oldest first. "
                        "Each has change_id, path, kind, entropy, looks_encrypted and diff hunks. "
                        "They are marked as being processed.",
         "parameters": {
