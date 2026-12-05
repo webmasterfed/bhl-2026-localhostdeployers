@@ -1,0 +1,12 @@
+{
+  "technique_id": "T1098.004",
+  "name": "Account Manipulation: SSH Authorized Keys",
+  "description": "Adversaries may modify the SSH authorized_keys file to maintain persistence on a victim host.",
+  "mitigations": [
+    "Restrict write access to authorized_keys",
+    "Audit authorized_keys regularly",
+    "Rotate keys after compromise"
+  ],
+  "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
+  "section": "## 2. Response"
+}

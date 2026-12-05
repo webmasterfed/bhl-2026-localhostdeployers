@@ -1,0 +1,16 @@
+{
+  "change_id": "chg_15",
+  "path": "finance/q3_report.xlsx",
+  "kind": "modified",
+  "detected_at": "2026-12-05T15:21:10Z",
+  "old_sha256": "99aa444444444444444444444444444444444444444444444444444444444444",
+  "new_sha256": "77bb555555555555555555555555555555555555555555555555555555555555",
+  "entropy_before": 5.12,
+  "entropy_after": 7.99,
+  "is_binary": true,
+  "looks_encrypted": true,
+  "backup_id": "bkp_9",
+  "hunks": [],
+  "diff_truncated": false,
+  "status": "pending"
+}
