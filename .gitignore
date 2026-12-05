@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Runtime data: SQLite DB, backups, logs (CONTRACTS §1)
+/data/
+.DS_Store

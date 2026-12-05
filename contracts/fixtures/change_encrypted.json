@@ -1,0 +1,16 @@
+{
+  "change_id": "chg_13",
+  "path": "finance/budget_2026.csv",
+  "kind": "modified",
+  "detected_at": "2026-12-05T15:20:44Z",
+  "old_sha256": "f160943cbc3a3b7f0bba86fd86777a52a02032c32054e135c1ca9fc496ec52b4",
+  "new_sha256": "81c6aa978e44084c18810f1a404072a454b0452df4962b61c71eae521aabad91",
+  "entropy_before": 4.26,
+  "entropy_after": 7.27,
+  "is_binary": true,
+  "looks_encrypted": true,
+  "backup_id": "bkp_3",
+  "hunks": [],
+  "diff_truncated": false,
+  "status": "pending"
+}

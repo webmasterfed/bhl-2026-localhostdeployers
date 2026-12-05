@@ -1,0 +1,2 @@
+watchdog>=4.0   # optional: without it the watcher falls back to polling
+pytest>=8.0     # tests only
