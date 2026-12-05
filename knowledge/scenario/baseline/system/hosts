@@ -1,0 +1,9 @@
+# /etc/hosts for web-01
+127.0.0.1   localhost
+::1         localhost ip6-localhost ip6-loopback
+
+# internal services
+10.0.0.10   web-01.internal web-01
+10.0.0.20   db.internal db-01
+10.0.0.30   backup.internal backup-01
+10.0.0.40   ci.internal ci-runner

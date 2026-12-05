@@ -1,0 +1,30 @@
+==========================================================
+                 EXAMPLE LOGISTICS SP. Z O.O.
+         ul. Przykladowa 1, 00-001 Warszawa, Poland
+               NIP: 000-000-00-00 (synthetic)
+==========================================================
+
+INVOICE NO: {{invoice_number}}
+ISSUE DATE: {{issue_date}}
+DUE DATE:   {{due_date}}
+
+BILL TO:
+{{customer_name}}
+{{customer_address}}
+
+----------------------------------------------------------
+ Item                         Qty    Unit price     Total
+----------------------------------------------------------
+{{items}}
+----------------------------------------------------------
+                              Net:        {{net}} PLN
+                              VAT 23%:    {{vat}} PLN
+                              TOTAL:      {{total}} PLN
+
+PAYMENT DETAILS
+Bank:      Example Bank S.A.
+Account:   PL10 1050 0099 7603 1234 5678 9123
+SWIFT:     EXBKPLPW
+Title:     Invoice {{invoice_number}}
+
+Please pay within 14 days. Thank you for your business.
