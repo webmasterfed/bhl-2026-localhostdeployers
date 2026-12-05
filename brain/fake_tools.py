@@ -1,6 +1,6 @@
 """Fake sensing + knowledge tools (CONTRACTS §7) built from fixtures.
 
-Lookup order for fixtures: contracts/fixtures/, then brain/tests/fixtures/.
+Lookup order for fixtures: brain/tests/fixtures/ (deterministic, ours), then contracts/fixtures/.
 State is module-level; call reset() between tests.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_DIRS = [ROOT / "contracts" / "fixtures", ROOT / "brain" / "tests" / "fixtures"]
+FIXTURE_DIRS = [ROOT / "brain" / "tests" / "fixtures", ROOT / "contracts" / "fixtures"]
 DEFAULT_CHANGES = ["change_ssh_theirs", "change_config_ours", "change_encrypted"]
 
 
