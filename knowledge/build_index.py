@@ -13,6 +13,7 @@ Adding knowledge = drop a new .md into runbooks/ (same heading structure) and re
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import logging
 import re
@@ -66,8 +67,8 @@ def clean_text(s: str) -> str:
     """Strip STIX citation markers, markdown links and HTML tags; collapse whitespace."""
     s = re.sub(r"\(Citation:[^)]*\)", "", s or "")
     s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
-    s = re.sub(r"<[^>]+>", "", s)
-    s = s.replace("`", "")
+    s = re.sub(r"</?(?:code|br|b|i|p|em|strong|li|ul|ol|sup|sub)\s*/?>", "", s, flags=re.I)
+    s = html.unescape(s).replace("`", "")
     return re.sub(r"\s+", " ", s).strip()
 
 
