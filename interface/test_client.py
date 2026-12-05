@@ -123,7 +123,7 @@ def main() -> None:
     p.add_argument("--answer", choices=["approve", "reject", "cancel"], default="approve",
                    help="how to answer permission requests")
     p.add_argument("--cancel-after", type=float, default=0, help="send session/cancel after N seconds")
-    p.add_argument("--brain", default=os.environ.get("AGENT_BRAIN", "echo"), help="echo | mock | real")
+    p.add_argument("--brain", default=os.environ.get("AGENT_BRAIN", "mock"), help="echo | mock | real")
     a = p.parse_args()
     asyncio.run(run(a.prompt, a.answer, a.cancel_after, a.brain))
 

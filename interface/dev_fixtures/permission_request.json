@@ -1,0 +1,15 @@
+{
+  "request_id": "perm_3",
+  "title": "Revert 1 hunk in ssh/authorized_keys",
+  "action": {
+    "type": "revert_hunks",
+    "change_id": "chg_12",
+    "hunk_ids": [
+      2
+    ]
+  },
+  "path": "ssh/authorized_keys",
+  "old_text": "# Deploy host - authorized keys\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKdowsLbs2a5oOd1XQn+c/qx2Ih4nCETkKoTCShjihKr marek@workstation\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOxKkvvNVJAmMJUcDVUd9Zx+5SetosRjwR6/MCJNrhdx ci@build-server\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEnmnVd/wef1R4jpM4HgCVto0V95mpIh0DpDu7XyrQAI ania@backup\n# --- service accounts ---\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVsGTqZcHBLf89sBUOMuY6UHKlRQXSdPllsX6Rlc2a4 backup@nas\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHDWqgnWjFpz1SekIy4GewpS76vE67IWNoKANjt2WHyp monitoring@zabbix\n# revoked keys are removed, do not comment them out\n# last audit: 2026-11-20\n# end of file\nssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDSk03vrVJUEHYF+AuT1O6xwmClOGU0o/UFig5cVrcdlLerc5Eq8vQiYp3Ahco4US6JwzZGvA+LEaLHk+NGY24KQVIG3v5aWNnMm6vELCslh23HQq3PLVb8sdFavaF+3ki35MGIWdXuRjINb3otehX06OcK0p7BZmRo5HGvneuhohh/kbP+fXX5k4IVABCE5QdVGF2zfib/A7cCdcTe+nZyrF8C/4vkksm3uxJomQSHNO3JeJpF/iOwu0+JnKsxFyZliPJ5x+wWhLuIdr2O7ILcDtp2JtPp9CFqhETd5XwkFwak/CPrIXB18z014GH5h8msf9ge6zkXrijOfjEmdWMl5x9CoiIOUdlPPaDe8c8XaFZbMD93xtKbt1I/3b+Z9Uwr9fd0GB0Hpj4+TU1PuU6dvd5wCyv3slYXLulIqNV2IeO76M+HzG4/YiQIxn+16Hx2Yc96lkNoUyOazjzwJ0NFUZmtUiFnjMRNxQMgxJjzlJF8IU6cMQUEtIHLQV2Le4s= root@kali\n",
+  "new_text": "# Deploy host - authorized keys\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKdowsLbs2a5oOd1XQn+c/qx2Ih4nCETkKoTCShjihKr marek@workstation\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOxKkvvNVJAmMJUcDVUd9Zx+5SetosRjwR6/MCJNrhdx ci@build-server\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEnmnVd/wef1R4jpM4HgCVto0V95mpIh0DpDu7XyrQAI ania@backup\n# --- service accounts ---\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVsGTqZcHBLf89sBUOMuY6UHKlRQXSdPllsX6Rlc2a4 backup@nas\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHDWqgnWjFpz1SekIy4GewpS76vE67IWNoKANjt2WHyp monitoring@zabbix\n# revoked keys are removed, do not comment them out\n# last audit: 2026-11-20\n# end of file\n",
+  "explanation": "Removes key 'root@kali' (THEIRS, T1098.004)."
+}
