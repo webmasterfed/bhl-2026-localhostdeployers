@@ -49,16 +49,42 @@ def _encrypted_verdict(change: dict, technique: dict, search: dict) -> dict:
     }
 
 
+_GENERIC = {"ssh", "rsa", "ed25519", "ecdsa", "added", "changed", "change", "file", "line", "true", "false", "with", "from",
+            "that", "this", "because", "user", "new"}
+
+
+def _tokens(text: str) -> set[str]:
+    import re
+    return {t for t in re.findall(r"[a-z0-9][a-z0-9_.-]{2,}", text.lower()) if t not in _GENERIC and len(t) >= 3}
+
+
 def _rule_based(change: dict, notes: dict) -> dict:
+    """No-model verdict. Never trusts a note just because it targets the same file: every hunk with added
+    lines must share a distinctive token with a note, otherwise that hunk stays UNEXPLAINED."""
     ns = notes.get("notes", [])
-    if ns:
+    note_tokens = [(n, _tokens(n["text"])) for n in ns]
+    unexplained: list[tuple[int, str]] = []
+    matched: set[str] = set()
+    for h in change.get("hunks", []):
+        added = [ln["text"] for ln in h["lines"] if ln["op"] == "+"]
+        if not added:
+            continue
+        toks = set().union(*(_tokens(a) for a in added))
+        hit = [n["note_id"] for n, nt in note_tokens if toks & nt]
+        if hit:
+            matched.update(hit)
+        else:
+            unexplained.append((h["hunk_id"], added[0]))
+    if ns and matched and not unexplained:
         return {"verdict": "OURS", "confidence": "low",
-                "reason": f"Rule-based (no model): a change note for {change['path']} exists ({ns[0]['text']}).",
-                "evidence": [], "matched_note_ids": [n["note_id"] for n in ns], "sources": [],
+                "reason": "Rule-based (no model): every changed hunk shares details with a change note.",
+                "evidence": [], "matched_note_ids": sorted(matched), "sources": [],
                 "recommended_action": {"type": "accept"}}
+    why = "no change note explains it" if not unexplained or not ns else         f"hunk(s) {', '.join(str(i) for i, _ in unexplained)} are not covered by any note"
     return {"verdict": "UNEXPLAINED", "confidence": "low",
-            "reason": f"Rule-based (no model): no change note explains the change to {change['path']}.",
-            "evidence": [], "matched_note_ids": [], "sources": [],
+            "reason": f"Rule-based (no model): {why} in {change['path']}.",
+            "evidence": [{"hunk_id": i, "text": t} for i, t in unexplained],
+            "matched_note_ids": sorted(matched), "sources": [],
             "recommended_action": {"type": "ask_human"}}
 
 

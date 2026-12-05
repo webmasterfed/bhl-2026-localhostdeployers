@@ -107,6 +107,13 @@ def test_llm_unavailable_fallback():
     assert v["verdict"] == "UNEXPLAINED" and v["recommended_action"]["type"] == "ask_human"
 
 
+def test_fallback_does_not_trust_a_note_for_the_same_file():
+    # note_2 ("added backup user key") exists for ssh/authorized_keys, but the root@kali hunk is not covered
+    v, events = run_judge("chg_12", ScriptedLLM(LLMUnavailable("down")))
+    assert v["verdict"] == "UNEXPLAINED" and v["matched_note_ids"] == ["note_2"]
+    assert [e["hunk_id"] for e in v["evidence"]] == [2] and "root@kali" in v["evidence"][0]["text"]
+
+
 def test_repeated_identical_calls_stop():
     s = call("search_playbooks", query="ssh")
     llm = ScriptedLLM(reply(s), reply(s), reply(s), reply(s))

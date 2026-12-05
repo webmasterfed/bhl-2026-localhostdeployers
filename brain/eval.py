@@ -25,7 +25,7 @@ OUT = Path(__file__).with_name("eval_results.md")
 
 async def run_model(model: str) -> list[dict]:
     rows = []
-    brain = Brain({"ollama_model": model})
+    brain = Brain({"ollama_model": model, "ollama_timeout": 900})
     t0 = time.perf_counter()
     ok = await brain.llm.warmup()
     warm = time.perf_counter() - t0
