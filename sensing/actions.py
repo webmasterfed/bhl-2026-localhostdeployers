@@ -17,7 +17,7 @@ from pathlib import Path
 
 from sensing import baseline, db
 from sensing.backup import backup_db
-from sensing.diffing import count_hunks, decode_lines, revert_lines, shannon_entropy
+from sensing.diffing import count_hunks, decode_lines, rebase_hunk_ids, revert_lines, shannon_entropy
 from sensing.util import atomic_write, read_bytes_retry, remove_retry, sha256_bytes
 
 log = logging.getLogger(__name__)
@@ -56,6 +56,23 @@ def _baseline_bytes(ev: dict) -> bytes:
         raise ActionError(f"cannot read backup {ev['backup_id']}: {e}") from e
 
 
+def _restore_source(ev: dict) -> tuple[str | None, bytes | None]:
+    """(backup_id, content) restore_file puts back; (None, None) means delete the file.
+
+    Normally the backup the change was diffed against. If an earlier change to the
+    file was accepted after this one was detected, the newest known-good version,
+    so a restore does not take back what the operator accepted.
+    """
+    base = db.get_baseline(ev["path"])
+    backup_id = base["backup_id"] if base and base["sha256"] != ev["old_sha256"] else ev.get("backup_id")
+    if not backup_id:
+        return None, None
+    try:
+        return backup_id, baseline.read_backup(backup_id)  # verifies the hash
+    except (KeyError, ValueError, OSError) as e:
+        raise ActionError(f"cannot read backup {backup_id}: {e}") from e
+
+
 def _check_unchanged(ev: dict, current: bytes | None) -> None:
     """Refuse to act if the file changed again after the event was detected."""
     if ev["kind"] == "deleted":
@@ -79,9 +96,77 @@ def _compute_revert(ev: dict, hunk_ids: list[int]) -> bytes | None:
     bad = [h for h in hunk_ids if not 1 <= h <= n]
     if bad:
         raise ActionError(f"unknown hunk_ids {bad}; this change has hunks 1..{n}")
+    base = db.get_baseline(ev["path"])
+    if base and base["sha256"] != ev["old_sha256"]:
+        # An earlier change to this file was accepted after this one was detected.
+        # Undo the chosen lines on top of the new baseline so the accepted edit stays.
+        base_lines = decode_lines(baseline.read_backup(base["backup_id"]))
+        ids = rebase_hunk_ids(old_lines, base_lines, cur_lines, hunk_ids)
+        if not ids:
+            raise ActionError("the chosen hunks only hold lines that were accepted since; nothing to revert")
+        return "".join(revert_lines(base_lines, cur_lines, ids)).encode("utf-8")
     if ev["kind"] == "created" and set(hunk_ids) >= set(range(1, n + 1)):
         return None  # undoing everything in a new file = the file did not exist
     return "".join(revert_lines(old_lines, cur_lines, hunk_ids)).encode("utf-8")
+
+
+def _accepted_content(ev: dict, current: bytes | None) -> tuple[bytes | None, bool]:
+    """(content the operator accepts, whether the file still holds exactly that).
+
+    If the file changed again after detection, the accepted content is the snapshot
+    the watcher kept of what was detected, never the newer content nobody has looked at.
+    """
+    try:
+        _check_unchanged(ev, current)
+        return current, True
+    except ActionError:
+        if ev["kind"] == "deleted":
+            raise
+    snap = baseline.read_snapshot(ev["new_sha256"])
+    if snap is None:
+        raise ActionError("file changed since detection and the detected content was not kept")
+    return snap, False
+
+
+def _rediff_pending(rel: str, skip: str) -> list[str]:
+    """After the baseline of `rel` moved, re-diff its changes nobody has picked up yet.
+
+    Changes already handed to the brain keep their hunks (their hunk ids may be in a
+    verdict); their revert still works against the backup they were diffed against.
+    """
+    from sensing import settings
+    from sensing.diffing import build_event
+
+    cfg = settings.get()
+    base = db.get_baseline(rel)
+    old = baseline.read_backup(base["backup_id"]) if base else b""
+    done = []
+    for ch in db.list_changes("pending", 50, path=rel):
+        if ch["change_id"] == skip:
+            continue
+        new = None
+        if ch["kind"] != "deleted":
+            cur = _current(baseline.protected_dir() / rel)
+            new = cur if cur is not None and sha256_bytes(cur) == ch["new_sha256"] else \
+                baseline.read_snapshot(ch["new_sha256"])
+            if new is None:
+                continue
+        if base and new is not None and base["sha256"] == ch["new_sha256"]:
+            db.set_change_status(ch["change_id"], "accepted")  # nothing left to judge
+            done.append(ch["change_id"])
+            continue
+        kind = "deleted" if new is None else ("modified" if base else "created")
+        event = build_event(
+            rel, kind, old, new or b"",
+            old_sha256=base["sha256"] if base else None, new_sha256=ch["new_sha256"],
+            entropy_before=base["entropy"] if base else None,
+            backup_id=base["backup_id"] if base else None,
+            threshold=float(cfg["entropy_alert_threshold"]), max_diff_lines=int(cfg["max_diff_lines"]),
+            detected_at=ch["detected_at"],
+        )
+        if db.update_pending_change(ch["change_id"], event):
+            done.append(ch["change_id"])
+    return done
 
 
 def _write_known_good(rel: str, abs_path: Path, data: bytes | None) -> str | None:
@@ -131,8 +216,13 @@ def preview(change_id: str, action: dict) -> dict:
         if kind == "revert_hunks":
             after = _compute_revert(ev, _ids(action.get("hunk_ids")))
         elif kind == "restore_file":
-            after = _baseline_bytes(ev) if ev.get("backup_id") else None
-        elif kind in ("accept", "ask_human"):
+            _, after = _restore_source(ev)
+        elif kind == "accept":
+            # known-good now vs. what becomes known-good (the file may have changed since)
+            accepted, _ = _accepted_content(ev, current)
+            current = _baseline_bytes(ev) if ev.get("backup_id") else b""
+            after = accepted
+        elif kind == "ask_human":
             after = current
         else:
             raise ActionError(f"unknown action type {kind!r}")
@@ -173,7 +263,8 @@ def revert_hunks(change_id: str, hunk_ids: list[int]) -> dict:
 
 
 def restore_file(change_id: str) -> dict:
-    """Put the whole known-good file back (the backup the change was diffed against).
+    """Put the whole known-good file back (the backup the change was diffed against,
+    or the newest known-good version if an earlier change was accepted since).
 
     For a file that did not exist before (kind "created") this deletes it.
     """
@@ -182,8 +273,7 @@ def restore_file(change_id: str) -> dict:
         ev, abs_path = _load(change_id)
         out["path"] = ev["path"]
         rel = ev["path"]
-        backup_id = ev.get("backup_id")
-        data = _baseline_bytes(ev) if backup_id else None  # verifies the backup hash
+        backup_id, data = _restore_source(ev)
         backup_db("before_revert", actor="agent")
         if data is None:
             db.delete_baseline(rel)
@@ -208,26 +298,43 @@ def restore_file(change_id: str) -> dict:
 
 
 def accept_change(change_id: str) -> dict:
-    """Operator says the change is legitimate: current content becomes the new baseline."""
+    """Operator says the change is legitimate: the detected content becomes the new baseline.
+
+    The file itself is never written. If it changed again after detection (say an
+    attacker edited it too), the content that was detected and shown is accepted,
+    not the newer one, which stays reported as its own change.
+    """
     out = {"ok": False, "path": None, "new_backup_id": None, "error": None}
     try:
         ev, abs_path = _load(change_id)
-        out["path"] = ev["path"]
+        rel = out["path"] = ev["path"]
         _require_open(ev)
-        current = _current(abs_path)
-        _check_unchanged(ev, current)  # never bless content nobody has looked at
+        accepted, still_there = _accepted_content(ev, _current(abs_path))
+        base = db.get_baseline(rel)
+        base_sha = base["sha256"] if base else None
+        if not still_there and base_sha not in (ev["old_sha256"], ev["new_sha256"]):
+            raise ActionError("file and its baseline both changed since detection; "
+                              "judge the newer change instead")
         backup_db("accept", actor="agent")
         new_backup_id = None
-        if current is None:
-            db.delete_baseline(ev["path"])
+        if accepted is None:
+            db.delete_baseline(rel)
         else:
-            new_backup_id, _ = baseline.record_known_good(ev["path"], current)
-            db.audit("agent", "backup_created", {
-                "kind": "file", "path": ev["path"], "reason": "accept", "backup_id": new_backup_id,
-            })
+            new_backup_id, _ = baseline.record_known_good(rel, accepted)
+            if not base or base["backup_id"] != new_backup_id:
+                db.audit("agent", "backup_created", {
+                    "kind": "file", "path": rel, "reason": "accept", "backup_id": new_backup_id,
+                })
         db.set_change_status(change_id, "accepted")
+        rediffed = []
+        if not still_there:
+            try:
+                rediffed = _rediff_pending(rel, change_id)
+            except Exception:  # the accept itself is done; a stale diff is not worth failing it
+                log.exception("re-diff of pending changes to %s failed", rel)
         db.audit("agent", "change_accepted", {
-            "change_id": change_id, "path": ev["path"], "new_backup_id": new_backup_id,
+            "change_id": change_id, "path": rel, "new_backup_id": new_backup_id,
+            "file_changed_since": not still_there, "rediffed": rediffed,
         })
         out.update(ok=True, new_backup_id=new_backup_id)
     except ActionError as e:

@@ -13,11 +13,17 @@ python -m sensing.watcher                # Ctrl+C to stop; --poll if watchdog mi
 python -m sensing.dev_poke add-key       # in another terminal: triggers a change
 python -m sensing.dev_poke status
 python -m pytest sensing/tests -q
+python -m sensing.export_audit          # incident report -> data/reports/audit_<ts>.md
 ```
 
 `python -m sensing.watcher --rebaseline` takes the current files as known-good
 again (use it after P4 changes the demo files). `python -m sensing.make_fixtures`
 regenerates `contracts/fixtures/change_*.json` from the real diff code.
+
+`python -m sensing.export_audit [--since-minutes N] [--change chg_12] [--out -]` writes
+the demo's "show the audit log" step: summary, then per change the diff, verdict with
+sources, operator answers and what was done, then the full timeline. Permission rows
+logged by both P1 and P3 within 10 s are shown once.
 
 ## For the other parts
 
@@ -57,6 +63,16 @@ regenerates `contracts/fixtures/change_*.json` from the real diff code.
 - **Restart:** the baseline is kept; anything changed while the watcher was off is reported.
 - **Undo a created file** (revert all its hunks, or `restore_file`) deletes it.
 - `backup_created` also uses `reason: "initial"` for the first snapshot.
-- Reverts, restores and accepts refuse to act if the file changed again since detection
-  (restore excepted: it always puts the known-good file back), and restore checks the
-  backup's hash first.
+- **Reverts** refuse to act if the file changed again since detection. **Restore** always
+  puts the known-good file back, after checking the backup's hash.
+- **Accept after a later attack:** the watcher keeps a copy of every content it reports
+  (`data/backups/snapshots/<sha256>`). If the file changed again after detection,
+  `accept_change` makes the *detected* content (the one the operator saw) the new
+  baseline and leaves the file alone; the newer edit stays reported as its own change.
+  `preview(..., {"type": "accept"})` shows known-good now → known-good after.
+- **Baseline moved under a newer change** (an older change was accepted after it was
+  detected): if nobody has picked the newer change up yet, it is re-diffed against the new
+  baseline (same `change_id`), so only the new lines are left to judge. If it was already
+  picked up, its hunk ids stay valid: `revert_hunks` undoes the chosen lines on top of the
+  new baseline, and `restore_file` puts back the newest known-good version, so neither
+  takes back the accepted edit.

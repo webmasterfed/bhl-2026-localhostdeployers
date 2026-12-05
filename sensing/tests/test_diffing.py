@@ -4,7 +4,8 @@ import random
 import statistics
 
 from sensing.diffing import (build_event, expected_random_entropy, is_binary, looks_encrypted,
-                             make_hunks, revert_lines, shannon_entropy, split_lines)
+                             make_hunks, rebase_hunk_ids, revert_lines, shannon_entropy,
+                             split_lines)
 
 ENGLISH = ("The operator noticed that several configuration files changed during the night. "
            "Nobody on the team announced these edits in the change notes, so they need a review. ") * 20
@@ -119,6 +120,19 @@ def test_revert_one_of_two_hunks_keeps_other():
     out1 = "".join(revert_lines(split_lines(old), split_lines(new), [1]))
     assert "LEGIT" not in out1 and "EVIL" in out1
     assert "".join(revert_lines(split_lines(old), split_lines(new), [1, 2])) == old
+
+
+def test_rebase_hunk_ids():
+    L = lambda s: [c + "\n" for c in s]  # noqa: E731  one line per letter
+    old, base = L("abcdef"), L("aLbcdef")          # accepted: L after a
+    new = L("aLbcdeEf")                             # attacker: E after e
+    assert rebase_hunk_ids(old, base, new, [1]) == []   # hunk 1 = L only (accepted)
+    assert rebase_hunk_ids(old, base, new, [2]) == [1]  # hunk 2 = E
+    adjacent = L("aLEbcdef")                        # E right after L: one hunk old->new
+    assert rebase_hunk_ids(old, base, adjacent, [1]) == [1]
+    assert revert_lines(base, adjacent, [1]) == base
+    gone = L("aLbcdf")                              # attacker deleted e
+    assert rebase_hunk_ids(old, base, gone, [2]) == [1]
 
 
 def test_crlf_round_trip():
