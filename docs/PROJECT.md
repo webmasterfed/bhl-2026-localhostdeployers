@@ -24,7 +24,7 @@ Aegis turns this into a routine:
 
 1. **Detect.** A watcher, plain code with no AI, records every change as diff hunks, hashes and entropy, and takes backups.
 2. **Investigate.** The agent loads the change, the change notes for that file, and matching runbook/MITRE sections.
-3. **Judge.** The local LLM decides OURS / UNEXPLAINED / THEIRS and must quote evidence and cite sources.
+3. **Judge.** A trained classifier (`brain/classifier/`, model card in `brain/classifier/MODEL_CARD.md`) scores every changed line: P(attack) >= 0.85 → THEIRS, <= 0.15 → OURS, otherwise UNEXPLAINED (operator decides). The change notes file is not an input. The verdict quotes the deciding line and cites a runbook/MITRE section; the local LLM, when running, only writes the explanation (`decision_engine: "llm"` in config brings back the older LLM judge).
 4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `UNEXPLAINED`.
 5. **Act with approval.** The operator sees a before/after diff and clicks Approve or Reject.
    A backup is taken before anything is written.
@@ -117,7 +117,7 @@ Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
 ### 4.3 Brain (P3): `brain/`
 
 - `api.py` holds the `Brain` class used by the interface (CONTRACTS §8): `handle_prompt` for chat and `watch` for `/watch`.
-- `judge.py` is the **guided pipeline**: code fetches the facts and the LLM only decides.
+- `judge.py`: with `decision_engine: "classifier"` (default) the trained model in `brain/classifier/` decides and the LLM explains; with `"llm"` it is the older **guided pipeline**: code fetches the facts and the LLM decides.
   1. `get_change` → `get_change_notes(path)` → `search_playbooks(path + first added lines)`.
   2. **Encrypted file?** The verdict is THEIRS (T1486, `restore_file`) without calling the LLM.
   3. Otherwise one prompt with all facts. The model must call `submit_verdict` and may call `search_playbooks` or `get_technique` first.

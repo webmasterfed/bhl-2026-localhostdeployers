@@ -1,12 +1,19 @@
-"""Guided pipeline that judges one change: code fetches the facts, the LLM only decides."""
+"""Judges one change.
+
+decision_engine "classifier" (default in config): a trained model (brain/classifier) predicts how
+likely each hunk is an attack and which ATT&CK technique; that prediction decides the verdict, the
+knowledge base supplies the citation, and the local LLM (if running) only writes the explanation.
+decision_engine "llm": the older guided pipeline, where code fetches the facts and the LLM decides.
+"""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
 from typing import Awaitable, Callable
 
-from brain import prompts, validate
+from brain import classifier, prompts, validate
 from brain.llm import LLMUnavailable
 from brain.registry import Registry, RunContext, truncate_for_llm
 
@@ -163,6 +170,13 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
     if "error" in change:
         await emit({"type": "text", "text": f"Cannot judge {change_id}: {change['error']}\n"})
         return None
+    if config.get("decision_engine") == "classifier":
+        try:
+            return await _judge_with_classifier(change_id, change, emit, ctx, registry=registry, llm=llm,
+                                                config=config)
+        except classifier.ModelMissing as exc:
+            log.warning("classifier unavailable: %s", exc)
+            await emit({"type": "text", "text": "⚠️ Trained classifier not found; using the LLM judge instead.\n"})
     notes = await registry.dispatch("get_change_notes", {"path": change["path"], "since_minutes": NOTES_WINDOW_MIN},
                                     ctx, emit)
     query = ("ransomware data encrypted for impact T1486 " + change["path"]) if change.get("looks_encrypted")         else _query(change)
@@ -251,3 +265,113 @@ async def _llm_pipeline(change, notes, search, ctx, emit, registry: Registry, ll
     else:
         errors = errors or ["max_agent_steps reached without a valid verdict"]
     return None, errors
+
+
+# ------------------------------------------------------------------------------------- classifier
+EXPLAIN_SYSTEM = (
+    "You explain a security verdict to an operator in 1-2 short sentences. The verdict, the probability and the "
+    "technique are already decided by a trained classifier: do not change them, do not add numbers, do not "
+    "invent facts. Say what the changed line does and why that matters.")
+
+
+def _pct(p: float) -> str:
+    return f"{p * 100:.1f}%" if 0.001 <= p <= 0.999 else ("<0.1%" if p < 0.001 else ">99.9%")
+
+
+def _classifier_verdict(change: dict, pred: dict) -> dict:
+    """Verdict from the model's prediction: P(attack) >= theirs -> THEIRS, <= ours -> OURS, else UNEXPLAINED."""
+    th = pred["thresholds"]
+    p, tid, label = pred["p_malicious"], pred["technique"], pred["label"]
+    hunks = pred["hunks"]
+    has_hunks = bool(change.get("hunks"))
+    acc = (pred.get("model") or {}).get("holdout_accuracy")
+    tail = (f" (Classifier, {acc * 100:.1f}% accurate on held-out test data; change notes are not an input.)"
+            if acc else " (Classifier; change notes are not an input.)")
+    worst = max(hunks, key=lambda h: h["p_malicious"])
+    why = "; ".join(worst["signals"])
+
+    def evidence(min_p: float) -> list[dict]:
+        return [{"hunk_id": h["hunk_id"], "text": h["evidence"]} for h in hunks
+                if has_hunks and h["p_malicious"] >= min_p and h.get("evidence")]
+
+    if p >= th["theirs"]:
+        bad = sorted(h["hunk_id"] for h in hunks if has_hunks and h["p_malicious"] >= 0.5)
+        action = {"type": "revert_hunks", "hunk_ids": bad} if bad else {"type": "restore_file"}
+        return {"verdict": "THEIRS", "confidence": "high" if p >= 0.97 else "medium",
+                "reason": f"Model: {_pct(p)} probability that this change is an attack: {label} ({tid}). "
+                          f"Why: {why}.{tail}",
+                "evidence": evidence(0.5), "matched_note_ids": [], "sources": [], "recommended_action": action,
+                "_technique": tid}
+    if p <= th["ours"]:
+        return {"verdict": "OURS", "confidence": "high" if p <= 0.03 else "medium",
+                "reason": f"Model: {_pct(p)} probability of an attack; this looks like a routine change. "
+                          f"Why: {why}.{tail}",
+                "evidence": [], "matched_note_ids": [], "sources": [], "recommended_action": {"type": "accept"},
+                "_technique": None}
+    return {"verdict": "UNEXPLAINED", "confidence": "low",
+            "reason": f"Model is unsure: {_pct(p)} probability of an attack (closest match: {label}, {tid}), "
+                      f"between the {_pct(th['ours'])} and {_pct(th['theirs'])} decision thresholds, so you decide. "
+                      f"Why: {why}.{tail}",
+            "evidence": evidence(th["ours"]), "matched_note_ids": [], "sources": [],
+            "recommended_action": {"type": "ask_human"}, "_technique": tid}
+
+
+async def _llm_explain(verdict: dict, pred: dict, change: dict, llm, registry: Registry, config: dict) -> str | None:
+    """One short LLM explanation of a decided verdict, or None (no model, timeout, error)."""
+    if llm is None or not config.get("llm_explains", True):
+        return None
+    worst = max(pred["hunks"], key=lambda h: h["p_malicious"])
+    facts = {"file": change["path"], "verdict": verdict["verdict"], "technique": verdict.get("_technique"),
+             "technique_name": pred["label"] if verdict.get("_technique") else None,
+             "changed_line": worst.get("evidence"), "signals": worst["signals"]}
+    messages = [{"role": "system", "content": EXPLAIN_SYSTEM},
+                {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]
+    try:
+        resp = await asyncio.wait_for(_llm_call(llm, registry, messages, None, 1),
+                                      timeout=float(config.get("explain_timeout_seconds", 60)))
+    except (LLMUnavailable, asyncio.TimeoutError) as exc:
+        log.info("no LLM explanation: %s", exc)
+        return None
+    except Exception as exc:  # noqa: BLE001 - an explanation must never break judging
+        log.warning("LLM explanation failed: %s", exc)
+        return None
+    text = re.sub(r"\s+", " ", (resp.content or "")).strip()
+    return text[:400] or None
+
+
+async def _judge_with_classifier(change_id: str, change: dict, emit: Emit, ctx: RunContext, *, registry: Registry,
+                                 llm, config: dict) -> dict:
+    pred = await registry.dispatch("classify_change", {"change_id": change_id}, ctx, emit)
+    if "error" in pred:
+        if "not found" in str(pred["error"]) and "model" in str(pred["error"]):
+            raise classifier.ModelMissing(pred["error"])
+        verdict, errors = None, [f"classifier failed: {pred['error']}"]
+    else:
+        verdict = _classifier_verdict(change, pred)
+        tid = verdict.pop("_technique")
+        if tid and verdict["verdict"] != "OURS":
+            src = await _source_for(tid, {}, ctx, emit, registry)
+            if src:
+                verdict["sources"] = [src]
+        verdict["_technique"] = tid
+        extra = await _llm_explain(verdict, pred, change, llm, registry, config)
+        verdict.pop("_technique")
+        if extra:
+            first, _, rest = verdict["reason"].partition(" Why: ")
+            verdict["reason"] = f"{first} {extra} Why: {rest}"
+        errors = validate.validate_verdict(verdict, change, ctx.seen_sources, ctx.seen_notes, ours_needs_note=False)
+        if errors:
+            log.warning("classifier verdict failed validation: %s", errors)
+            verdict = None
+    forced = verdict is None
+    if forced:
+        verdict = validate.forced_unexplained(change_id, errors)
+    registry.save_verdict(change_id, verdict, ctx, errors=errors if forced else [], valid=not forced)
+    saved = ctx.verdict
+    assert saved is not None
+    if change.get("status") in ("pending", "processing"):     # never reopen a reverted/accepted change
+        registry.backend.set_change_status(change_id, "judged")
+    await emit({"type": "verdict", "verdict": saved})
+    await emit({"type": "alert", "level": LEVEL[saved["verdict"]],
+                "title": f"{saved['verdict']}: {change['path']}", "verdict_id": saved["verdict_id"]})
+    return saved

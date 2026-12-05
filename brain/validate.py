@@ -73,8 +73,13 @@ def validate_verdict(
     seen_sources: Iterable[tuple[str, str]],
     seen_note_ids: Iterable[str],
     note_texts: dict[str, str] | None = None,
+    *,
+    ours_needs_note: bool = True,
 ) -> list[str]:
-    """Return a list of human-readable errors (empty list = valid)."""
+    """Return a list of human-readable errors (empty list = valid).
+
+    ours_needs_note=False is for verdicts decided by the trained classifier: there OURS rests on the
+    model's prediction, not on a change note; every other check still applies."""
     errors: list[str] = []
     if not isinstance(verdict, dict):
         return ["verdict must be an object"]
@@ -138,7 +143,7 @@ def validate_verdict(
 
     if v == "THEIRS" and not sources:
         errors.append("THEIRS requires at least one source from search_playbooks/get_technique")
-    if v == "OURS" and not notes:
+    if v == "OURS" and not notes and ours_needs_note:
         errors.append("OURS requires at least one matched_note_ids entry")
     if v == "OURS" and notes and note_texts is not None:
         _, unc = hunk_coverage(change, {n: note_texts[n] for n in notes if n in note_texts})
