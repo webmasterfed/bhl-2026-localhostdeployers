@@ -127,3 +127,31 @@ def forced_unexplained(change_id: str, errors: list[str], reason: str | None = N
         "recommended_action": {"type": "ask_human"},
         "validation_errors": list(errors),
     }
+
+
+_RANK = {"OURS": 0, "UNEXPLAINED": 1, "THEIRS": 2}
+
+
+def normalise(verdict: dict, change: dict) -> dict:
+    """Post-process a validated LLM verdict.
+
+    If the model also gave optional per-hunk judgements (`hunk_verdicts`), the overall verdict is the
+    worst across hunks and a revert action covers only the non-OURS hunks. The field is then dropped
+    so the stored verdict matches CONTRACTS §6 exactly.
+    """
+    v = dict(verdict)
+    hv = v.pop("hunk_verdicts", None)
+    if isinstance(hv, list) and hv:
+        valid = set(hunk_ids(change))
+        per = {h.get("hunk_id"): h.get("verdict") for h in hv if isinstance(h, dict)}
+        per = {k: x for k, x in per.items() if k in valid and x in _RANK}
+        if per:
+            worst = max(per.values(), key=_RANK.get)
+            bad = sorted(k for k, x in per.items() if x != "OURS")
+            if _RANK[worst] > _RANK.get(v.get("verdict"), 0):
+                v["verdict"] = worst
+            act = v.get("recommended_action") or {}
+            if bad and act.get("type") in ("revert_hunks", "ask_human", "accept") and v["verdict"] != "OURS":
+                v["recommended_action"] = {"type": "revert_hunks", "hunk_ids": bad} \
+                    if v["verdict"] == "THEIRS" or act.get("type") == "revert_hunks" else act
+    return v
