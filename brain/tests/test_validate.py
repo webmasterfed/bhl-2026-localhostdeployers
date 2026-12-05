@@ -97,3 +97,22 @@ def test_bad_enums():
 def test_forced_unexplained_shape():
     f = forced_unexplained("chg_1", ["x"])
     assert f["verdict"] == "UNEXPLAINED" and f["recommended_action"] == {"type": "ask_human"}
+
+
+def test_fragment_evidence_accepted_but_short_or_fake_rejected():
+    assert check(mod(evidence=[{"hunk_id": 2, "text": "AAAAB3NzaC1yc2EAAAADAQABAAABgQDexample root@kali"}])) == []
+    assert check(mod(evidence=[{"hunk_id": 2, "text": "root@kali"}])) == []          # 9 chars
+    assert check(mod(evidence=[{"hunk_id": 2, "text": "kali"}]))                       # too short
+    assert check(mod(evidence=[{"hunk_id": 1, "text": "root@kali"}]))                  # wrong hunk
+    assert check(mod(evidence=[{"hunk_id": 2, "text": "root@kali2"}]))                 # not in the line
+
+
+def test_ours_rejected_when_a_hunk_is_not_covered_by_the_matched_notes():
+    note_texts = {"note_2": "added backup user key"}              # explains ania@backup only
+    ours = mod(verdict="OURS", sources=[], recommended_action={"type": "accept"},
+               evidence=[{"hunk_id": 1, "text": ANIA}])
+    # hunk 2 adds root@kali, which note_2 does not cover -> the model's OURS is overruled
+    errs = validate_verdict(ours, CHANGE, SOURCES, NOTES, note_texts)
+    assert any("OURS is wrong" in e and "2" in e for e in errs)
+    # without note texts the check is skipped (older callers)
+    assert validate_verdict(ours, CHANGE, SOURCES, NOTES) == []

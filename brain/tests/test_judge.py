@@ -131,3 +131,10 @@ def test_rejudge_does_not_reopen_closed_change():
     ft.WORLD.changes["chg_12"]["status"] = "reverted"
     v, _ = run_judge("chg_12", ScriptedLLM(reply(call("submit_verdict", **theirs()))))
     assert v["verdict"] == "THEIRS" and ft.get_change("chg_12")["status"] == "reverted"
+
+
+def test_revert_is_narrowed_to_unexplained_hunks():
+    # the model asks to revert BOTH hunks; note_2 explains hunk 1 (ania@backup), so only hunk 2 is reverted
+    t = theirs(recommended_action={"type": "revert_hunks", "hunk_ids": [1, 2]})
+    v, _ = run_judge("chg_12", ScriptedLLM(reply(call("submit_verdict", **t))))
+    assert v["recommended_action"] == {"type": "revert_hunks", "hunk_ids": [2]}

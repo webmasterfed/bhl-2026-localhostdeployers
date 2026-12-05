@@ -31,7 +31,7 @@ def test_structured_tool_call_and_request_body():
     assert r.tool_calls == [{"name": "get_change", "arguments": {"change_id": "chg_1"}}]
     assert (r.prompt_eval_count, r.eval_count) == (11, 5) and r.latency >= 0
     assert seen["stream"] is False and seen["think"] is False and seen["keep_alive"] == "1m"
-    assert seen["options"] == {"num_ctx": 1} and seen["tools"]
+    assert seen["options"] == {"num_predict": 800, "num_ctx": 1} and seen["tools"]
 
 
 def test_json_content_fallback():

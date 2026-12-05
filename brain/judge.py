@@ -49,41 +49,21 @@ def _encrypted_verdict(change: dict, technique: dict, search: dict) -> dict:
     }
 
 
-_GENERIC = {"ssh", "rsa", "ed25519", "ecdsa", "added", "changed", "change", "file", "line", "true", "false", "with", "from",
-            "that", "this", "because", "user", "new"}
-
-
-def _tokens(text: str) -> set[str]:
-    import re
-    return {t for t in re.findall(r"[a-z0-9][a-z0-9_.-]{2,}", text.lower()) if t not in _GENERIC and len(t) >= 3}
-
-
 def _rule_based(change: dict, notes: dict) -> dict:
     """No-model verdict. Never trusts a note just because it targets the same file: every hunk with added
-    lines must share a distinctive token with a note, otherwise that hunk stays UNEXPLAINED."""
+    lines must share a distinctive word with a note, otherwise that hunk stays UNEXPLAINED."""
     ns = notes.get("notes", [])
-    note_tokens = [(n, _tokens(n["text"])) for n in ns]
-    unexplained: list[tuple[int, str]] = []
-    matched: set[str] = set()
-    for h in change.get("hunks", []):
-        added = [ln["text"] for ln in h["lines"] if ln["op"] == "+"]
-        if not added:
-            continue
-        toks = set().union(*(_tokens(a) for a in added))
-        hit = [n["note_id"] for n, nt in note_tokens if toks & nt]
-        if hit:
-            matched.update(hit)
-        else:
-            unexplained.append((h["hunk_id"], added[0]))
-    if ns and matched and not unexplained:
+    matched, uncovered = validate.hunk_coverage(change, {n["note_id"]: n["text"] for n in ns})
+    if ns and matched and not uncovered:
         return {"verdict": "OURS", "confidence": "low",
                 "reason": "Rule-based (no model): every changed hunk shares details with a change note.",
                 "evidence": [], "matched_note_ids": sorted(matched), "sources": [],
                 "recommended_action": {"type": "accept"}}
-    why = "no change note explains it" if not unexplained or not ns else         f"hunk(s) {', '.join(str(i) for i, _ in unexplained)} are not covered by any note"
+    why = "no change note explains it" if not uncovered or not ns else \
+        f"hunk(s) {', '.join(str(i) for i, _ in uncovered)} are not covered by any note"
     return {"verdict": "UNEXPLAINED", "confidence": "low",
             "reason": f"Rule-based (no model): {why} in {change['path']}.",
-            "evidence": [{"hunk_id": i, "text": t} for i, t in unexplained],
+            "evidence": [{"hunk_id": i, "text": t} for i, t in uncovered],
             "matched_note_ids": sorted(matched), "sources": [],
             "recommended_action": {"type": "ask_human"}}
 
@@ -129,7 +109,7 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
         if verdict is None:
             verdict = validate.forced_unexplained(change_id, errors)
             forced = True
-        final = validate.normalise(verdict, change)
+        final = validate.normalise(verdict, change, ctx.note_texts)
         registry.save_verdict(change_id, final, ctx, errors=errors if forced else [], valid=not forced)
     saved = ctx.verdict
     assert saved is not None
@@ -150,7 +130,7 @@ async def _llm_pipeline(change, notes, search, ctx, emit, registry: Registry, ll
     errors: list[str] = []
     for step in range(1, max_steps + 1):
         resp = await _llm_call(llm, registry, messages, tools, step)
-        messages.append({"role": "assistant", "content": resp.content,
+        messages.append({"role": "assistant", "content": "" if resp.tool_calls else resp.content,   # drop leaked reasoning
                          **({"tool_calls": [{"function": {"name": c["name"], "arguments": c["arguments"]}}
                                             for c in resp.tool_calls]} if resp.tool_calls else {})})
         if not resp.tool_calls:

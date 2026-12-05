@@ -37,7 +37,7 @@ def run(model: str) -> bool:
         "think": False,
         "messages": [{"role": "user", "content": "Look at change chg_12"}],
         "tools": TOOLS,
-        "options": {"num_ctx": 8192, "num_thread": 4, "temperature": 0.2},
+        "options": {"num_ctx": 4096, "num_thread": 4, "temperature": 0.2},
     }
     req = urllib.request.Request(
         f"{OLLAMA}/api/chat",

@@ -9,6 +9,7 @@ from typing import Any, Iterable
 VERDICTS = ("OURS", "UNEXPLAINED", "THEIRS")
 CONFIDENCES = ("low", "medium", "high")
 ACTION_TYPES = ("accept", "revert_hunks", "restore_file", "ask_human")
+MIN_FRAGMENT = 8
 
 
 def norm(text: str) -> str:
@@ -31,7 +32,39 @@ def evidence_in_hunk(change: dict, hunk_id: int, text: str) -> bool:
     wanted = norm(text)
     if not wanted:
         return False
-    return any(t == text or norm(t) == wanted for t in hunk_texts(change, hunk_id))
+    # CONTRACTS §6: the text must "appear verbatim in the hunks" - a whole line or an exact fragment of one
+    # (fragments save the small model from copying 500-character keys; very short ones prove nothing).
+    return any(t == text or norm(t) == wanted or (len(wanted) >= MIN_FRAGMENT and wanted in norm(t))
+               for t in hunk_texts(change, hunk_id))
+
+
+_GENERIC = {"ssh", "rsa", "ed25519", "ecdsa", "added", "changed", "change", "file", "line", "true", "false", "with",
+            "from", "that", "this", "because", "user", "new", "the", "and", "for"}
+
+
+def tokens(text: str) -> set[str]:
+    import re
+    return {t for t in re.findall(r"[a-z0-9][a-z0-9_.-]{2,}", str(text).lower()) if t not in _GENERIC}
+
+
+def hunk_coverage(change: dict, note_texts: dict[str, str]) -> tuple[set[str], list[tuple[int, str]]]:
+    """Which notes share a distinctive word with each hunk that adds lines, and which such hunks no note covers.
+
+    Returns (matched note ids, [(hunk_id, first added line)] of uncovered hunks)."""
+    note_tokens = {nid: tokens(t) for nid, t in note_texts.items()}
+    matched: set[str] = set()
+    uncovered: list[tuple[int, str]] = []
+    for h in change.get("hunks") or []:
+        added = [ln.get("text", "") for ln in h.get("lines") or [] if ln.get("op") == "+"]
+        if not added:
+            continue
+        toks = set().union(*(tokens(a) for a in added))
+        hit = {nid for nid, nt in note_tokens.items() if toks & nt}
+        if hit:
+            matched |= hit
+        else:
+            uncovered.append((h["hunk_id"], added[0]))
+    return matched, uncovered
 
 
 def validate_verdict(
@@ -39,6 +72,7 @@ def validate_verdict(
     change: dict,
     seen_sources: Iterable[tuple[str, str]],
     seen_note_ids: Iterable[str],
+    note_texts: dict[str, str] | None = None,
 ) -> list[str]:
     """Return a list of human-readable errors (empty list = valid)."""
     errors: list[str] = []
@@ -62,8 +96,8 @@ def validate_verdict(
         errors.append("evidence must be a list")
         evidence = []
     for i, e in enumerate(evidence):
-        if not isinstance(e, dict) or "hunk_id" not in e or "text" not in e:
-            errors.append(f"evidence[{i}] must have hunk_id and text")
+        if not isinstance(e, dict) or "hunk_id" not in e or not e.get("text"):
+            errors.append(f"evidence[{i}] must have hunk_id and a line number that exists in that hunk")
             continue
         if e["hunk_id"] not in valid_hunks:
             errors.append(f"evidence[{i}]: hunk_id {e['hunk_id']!r} does not exist in {change.get('change_id')} "
@@ -106,12 +140,18 @@ def validate_verdict(
         errors.append("THEIRS requires at least one source from search_playbooks/get_technique")
     if v == "OURS" and not notes:
         errors.append("OURS requires at least one matched_note_ids entry")
+    if v == "OURS" and notes and note_texts is not None:
+        _, unc = hunk_coverage(change, {n: note_texts[n] for n in notes if n in note_texts})
+        if unc:
+            errors.append("OURS is wrong: hunk(s) " + ", ".join(str(i) for i, _ in unc) +
+                          " add lines that none of the matched notes explain; use UNEXPLAINED or THEIRS "
+                          "and revert those hunks")
 
     return errors
 
 
-def is_valid(verdict: dict, change: dict, seen_sources, seen_note_ids) -> bool:
-    return not validate_verdict(verdict, change, seen_sources, seen_note_ids)
+def is_valid(verdict: dict, change: dict, seen_sources, seen_note_ids, note_texts=None) -> bool:
+    return not validate_verdict(verdict, change, seen_sources, seen_note_ids, note_texts)
 
 
 def forced_unexplained(change_id: str, errors: list[str], reason: str | None = None) -> dict[str, Any]:
@@ -132,7 +172,22 @@ def forced_unexplained(change_id: str, errors: list[str], reason: str | None = N
 _RANK = {"OURS": 0, "UNEXPLAINED": 1, "THEIRS": 2}
 
 
-def normalise(verdict: dict, change: dict) -> dict:
+def narrow_revert(v: dict, change: dict, note_texts: dict[str, str] | None) -> None:
+    """Small models revert every hunk they mention. Keep only hunks that the matched notes do NOT explain
+    (plus hunks that only remove lines), so a legitimate edit in the same file survives the revert."""
+    act = v.get("recommended_action") or {}
+    if act.get("type") != "revert_hunks" or note_texts is None or v.get("verdict") == "OURS":
+        return
+    matched = {n: note_texts[n] for n in v.get("matched_note_ids") or [] if n in note_texts}
+    _, unc = hunk_coverage(change, matched)
+    bad = {i for i, _ in unc} | {h["hunk_id"] for h in change.get("hunks") or []
+                                 if not any(ln.get("op") == "+" for ln in h.get("lines") or [])}
+    keep = [h for h in act.get("hunk_ids") or [] if h in bad]
+    if keep and keep != act["hunk_ids"]:
+        v["recommended_action"] = {"type": "revert_hunks", "hunk_ids": keep}
+
+
+def normalise(verdict: dict, change: dict, note_texts: dict[str, str] | None = None) -> dict:
     """Post-process a validated LLM verdict.
 
     If the model also gave optional per-hunk judgements (`hunk_verdicts`), the overall verdict is the
@@ -140,6 +195,7 @@ def normalise(verdict: dict, change: dict) -> dict:
     so the stored verdict matches CONTRACTS §6 exactly.
     """
     v = dict(verdict)
+    narrow_revert(v, change, note_texts)
     hv = v.pop("hunk_verdicts", None)
     if isinstance(hv, list) and hv:
         valid = set(hunk_ids(change))

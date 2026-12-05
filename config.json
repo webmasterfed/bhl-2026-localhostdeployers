@@ -11,7 +11,7 @@
   "max_diff_lines": 200,
   "ollama_url": "http://127.0.0.1:11434",
   "ollama_model": "qwen3:4b",
-  "ollama_options": { "num_ctx": 8192, "num_thread": 4, "temperature": 0.2 },
+  "ollama_options": { "num_ctx": 4096, "num_thread": 4, "temperature": 0.2 },
   "ollama_keep_alive": "10m",
   "max_agent_steps": 8,
   "auto_accept_ours": false,

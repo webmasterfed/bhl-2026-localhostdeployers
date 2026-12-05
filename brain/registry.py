@@ -29,6 +29,7 @@ class RunContext:
     changes: dict[str, dict] = field(default_factory=dict)        # FULL changes (never truncated)
     seen_sources: set[tuple[str, str]] = field(default_factory=set)
     seen_notes: set[str] = field(default_factory=set)
+    note_texts: dict[str, str] = field(default_factory=dict)
     verdict: dict | None = None                                    # saved verdict, if submit_verdict succeeded
     last_error: list[str] = field(default_factory=list)
 
@@ -42,6 +43,7 @@ class RunContext:
                 self.changes[c["change_id"]] = copy.deepcopy(c)
         elif tool == "get_change_notes":
             self.seen_notes.update(n["note_id"] for n in result.get("notes", []))
+            self.note_texts.update({n["note_id"]: n.get("text", "") for n in result.get("notes", [])})
         elif tool == "search_playbooks":
             self.seen_sources.update((r["source_file"], r["section"]) for r in result.get("results", []))
         elif tool == "get_technique" and result.get("source_file"):
@@ -58,8 +60,10 @@ SUBMIT_VERDICT_SPEC = {
             "verdict": {"type": "string", "enum": list(validate.VERDICTS)},
             "confidence": {"type": "string", "enum": list(validate.CONFIDENCES)},
             "reason": {"type": "string", "description": "1-3 sentences"},
-            "evidence": {"type": "array", "items": {"type": "object", "properties": {
-                "hunk_id": {"type": "integer"}, "text": {"type": "string"}}, "required": ["hunk_id", "text"]}},
+            "evidence": {"type": "array", "description": "changed lines that prove the verdict: hunk_id + line number "
+                         "(the number shown before the line); do not copy the text", "items": {
+                "type": "object", "properties": {"hunk_id": {"type": "integer"}, "line": {"type": "integer"}},
+                "required": ["hunk_id", "line"]}},
             "matched_note_ids": {"type": "array", "items": {"type": "string"}},
             "sources": {"type": "array", "items": {"type": "object", "properties": {
                 "source_file": {"type": "string"}, "section": {"type": "string"},
@@ -116,6 +120,22 @@ def summarize(tool: str, result: Any) -> str:
         return f"verdict {result.get('verdict_id')} saved" if result.get("ok") else \
             f"rejected: {len(result.get('errors', []))} validation error(s)"
     return "done"
+
+
+def resolve_evidence(evidence, change: dict):
+    """Fill evidence text from the FULL change when the model gave a (hunk_id, line) reference instead of text."""
+    if not isinstance(evidence, list):
+        return evidence
+    out = []
+    for e in evidence:
+        if isinstance(e, dict) and not e.get("text") and isinstance(e.get("line"), int):
+            lines = validate.hunk_texts(change, e.get("hunk_id"))
+            if 1 <= e["line"] <= len(lines):
+                e = {"hunk_id": e["hunk_id"], "text": lines[e["line"] - 1]}
+        elif isinstance(e, dict) and "line" in e:
+            e = {k: v for k, v in e.items() if k != "line"}
+        out.append(e)
+    return out
 
 
 def truncate_for_llm(result: Any, max_lines: int = MAX_LLM_HUNK_LINES) -> Any:
@@ -223,13 +243,14 @@ class Registry:
         if not change:
             return {"ok": False, "errors": [f"change {cid!r} has not been loaded with get_change in this run"]}
         v = {k: x for k, x in args.items() if k != "change_id"}
-        errors = validate.validate_verdict(v, change, ctx.seen_sources, ctx.seen_notes)
+        v["evidence"] = resolve_evidence(v.get("evidence"), change)
+        errors = validate.validate_verdict(v, change, ctx.seen_sources, ctx.seen_notes, ctx.note_texts)
         if errors:
             ctx.last_error = errors
             self._audit("verdict_saved", {"verdict_id": None, "change_id": cid, "verdict": v.get("verdict"),
                                           "valid": False, "validation_errors": errors})
             return {"ok": False, "errors": errors}
-        final = validate.normalise(v, change)
+        final = validate.normalise(v, change, ctx.note_texts)
         return {"ok": True, **self.save_verdict(cid, final, ctx)}
 
     def save_verdict(self, change_id: str, verdict: dict, ctx: RunContext | None = None,

@@ -79,7 +79,7 @@ class OllamaClient:
     def __init__(self, config: dict, transport: httpx.AsyncBaseTransport | None = None, timeout: float | None = None):
         self.base = config.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
         self.model = config.get("ollama_model", "qwen3.5:4b")
-        self.options = dict(config.get("ollama_options") or {})
+        self.options = {"num_predict": 800, **(config.get("ollama_options") or {})}   # cap runaway generations
         self.keep_alive = config.get("ollama_keep_alive", "10m")
         self._http = httpx.AsyncClient(base_url=self.base, timeout=timeout or float(config.get("ollama_timeout", 120)),
                                        transport=transport)

@@ -85,3 +85,20 @@ def test_tool_list_options():
     assert "submit_verdict" in names(True) and "submit_verdict" not in names(False)
     sv = [t for t in reg.ollama_tools() if t["function"]["name"] == "submit_verdict"][0]["function"]
     assert "change_id" not in sv["parameters"]["properties"]
+
+
+def test_evidence_line_reference_is_resolved_from_full_change():
+    reg, ctx, events, emit = mk()
+    run(reg.dispatch("get_change", {"change_id": "chg_12"}, ctx, emit))
+    run(reg.dispatch("get_change_notes", {}, ctx, emit))
+    run(reg.dispatch("search_playbooks", {"query": "ssh"}, ctx, emit))
+    ctx.change_id = "chg_12"
+    v = {"verdict": "THEIRS", "confidence": "high", "reason": "x", "evidence": [{"hunk_id": 2, "line": 3}],
+         "matched_note_ids": ["note_2"],
+         "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md", "section": "## 2. Response"}],
+         "recommended_action": {"type": "revert_hunks", "hunk_ids": [2]}}
+    r = run(reg.dispatch("submit_verdict", v, ctx, emit))
+    assert r["ok"] and ctx.verdict["evidence"][0]["text"].endswith("root@kali")
+    assert set(ctx.verdict["evidence"][0]) == {"hunk_id", "text"}
+    bad = dict(v, evidence=[{"hunk_id": 2, "line": 99}])
+    assert run(reg.dispatch("submit_verdict", bad, ctx, emit))["ok"] is False

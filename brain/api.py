@@ -245,7 +245,7 @@ class Brain:
                 answer = resp.content or "(no answer)"
                 await emit({"type": "text", "text": answer + "\n"})
                 break
-            messages.append({"role": "assistant", "content": resp.content, "tool_calls": [
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
                 {"function": {"name": c["name"], "arguments": c["arguments"]}} for c in resp.tool_calls]})
             repeated = False
             for c in resp.tool_calls:
