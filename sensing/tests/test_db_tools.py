@@ -38,6 +38,24 @@ def test_claim_pending_marks_processing(cfg):
     assert list_pending_changes()["changes"] == []
 
 
+def test_claim_pending_encrypted_first(cfg):
+    a = db.save_change(_ev("a.txt"))
+    b = db.save_change(_ev("b.txt"))
+    e1 = db.save_change(_ev("c.csv", looks_encrypted=True, is_binary=True))
+    e2 = db.save_change(_ev("d.docx", looks_encrypted=True, is_binary=True))
+    assert [c["change_id"] for c in list_pending_changes(limit=1)["changes"]] == [e1]
+    assert [c["change_id"] for c in list_pending_changes(limit=10)["changes"]] == [e2, a, b]
+    assert all(db.get_change(x)["status"] == "processing" for x in (a, b, e1, e2))
+
+
+def test_reset_processing(cfg):
+    a, b = db.save_change(_ev()), db.save_change(_ev("b.txt"))
+    db.claim_pending(10)
+    db.set_change_status(b, "judged")
+    assert db.reset_processing() == 1
+    assert db.get_change(a)["status"] == "pending" and db.get_change(b)["status"] == "judged"
+
+
 def test_audit_and_heartbeat(cfg):
     db.audit("watcher", "change_detected", {"change_id": "chg_1"})
     db.audit("nobody", "weird_action", {})  # logged with a warning, never raises

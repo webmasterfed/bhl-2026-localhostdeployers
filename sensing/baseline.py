@@ -77,6 +77,46 @@ def read_backup(backup_id: str, verify: bool = True) -> bytes:
     return data
 
 
+SNAPSHOT_MAX_BYTES = 50 * 1024 * 1024
+
+
+def snapshots_dir() -> Path:
+    return Path(settings.get()["backups_dir"]) / "snapshots"
+
+
+def save_snapshot(data: bytes) -> str | None:
+    """Keep the content of a detected change, named by its sha256 (not known-good).
+
+    accept_change needs it when the file changed again after detection. Returns the
+    sha256, or None if the content is too big or cannot be stored. Never raises.
+    """
+    sha = sha256_bytes(data)
+    if len(data) > SNAPSHOT_MAX_BYTES:
+        return None
+    target = snapshots_dir() / sha
+    try:
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(f".{sha}{TEMP_SUFFIX}")
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+        return sha
+    except OSError as e:
+        log.warning("cannot store snapshot %s: %s", sha[:12], e)
+        return None
+
+
+def read_snapshot(sha: str | None) -> bytes | None:
+    """Content saved by save_snapshot, or None if missing or tampered with."""
+    if not sha:
+        return None
+    try:
+        data = (snapshots_dir() / sha).read_bytes()
+    except OSError:
+        return None
+    return data if sha256_bytes(data) == sha else None
+
+
 def record_known_good(rel: str, data: bytes) -> tuple[str, str]:
     """Make `data` the baseline of `rel` (new backup unless the baseline already has this hash).
 

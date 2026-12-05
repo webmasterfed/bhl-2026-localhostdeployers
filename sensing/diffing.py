@@ -222,6 +222,40 @@ def revert_lines(old_lines: list[str], new_lines: list[str], hunk_ids) -> list[s
     return out
 
 
+def _touches(a1: int, a2: int, b1: int, b2: int) -> bool:
+    """Do two line ranges of the same file overlap? An empty range (a pure deletion)
+    is a point that touches a range when it lies inside it or on its edge."""
+    if a1 == a2 or b1 == b2:
+        return b1 <= a1 <= b2 if a1 == a2 else a1 <= b1 <= a2
+    return max(a1, b1) < min(a2, b2)
+
+
+def rebase_hunk_ids(old_lines: list[str], base_lines: list[str], new_lines: list[str],
+                    hunk_ids) -> list[int]:
+    """Map hunks of old->new to the hunks of base->new that touch the same lines of new.
+
+    Used when the baseline moved from `old` to `base` (an earlier change was accepted)
+    after a change was diffed against `old`: undoing the mapped hunks against `base`
+    removes what the operator chose without taking back the accepted edit.
+    """
+    want = {int(h) for h in hunk_ids}
+    chosen = []
+    hid = 0
+    for tag, _i1, _i2, j1, j2 in _opcodes(old_lines, new_lines):
+        if tag != "equal":
+            hid += 1
+            if hid in want:
+                chosen.append((j1, j2))
+    out = []
+    hid = 0
+    for tag, _i1, _i2, j1, j2 in _opcodes(base_lines, new_lines):
+        if tag != "equal":
+            hid += 1
+            if any(_touches(j1, j2, c1, c2) for c1, c2 in chosen):
+                out.append(hid)
+    return out
+
+
 # ---------------------------------------------------------------- change event (§3)
 
 
