@@ -324,11 +324,11 @@ def s6_trust(prs):
 
 def s7_laptop(prs):
     s = new_slide(prs, True, "Runs on an ordinary laptop", (
-        "It runs on an ordinary laptop: a 4-billion-parameter model on an i5 with 16 GB of RAM and no GPU. "
+        "It runs on an ordinary laptop: a 4-billion-parameter model on an i5 with 16 GB of RAM and a small 4 GB GPU. "
         "[Fill in from brain/eval_results.md: median seconds per verdict, and how many of the 8 scenario steps "
         "were judged correctly.] And it needs zero network connections."))
     stats = [("4B", "parameter local model", WHITE),
-             (STATS["latency"], "per verdict, CPU only", AMBER),
+             (STATS["latency"], "per verdict", AMBER),
              (STATS["accuracy"], "attack-scenario steps judged correctly", GREEN),
              ("0", "network connections needed", WHITE)]
     for i, (big, small, color) in enumerate(stats):
@@ -336,7 +336,7 @@ def s7_laptop(prs):
         shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, 2.0, 2.85, 2.5, fill=CARD_DK, radius=0.08, name=f"Stat {small}")
         text(s, x + 0.3, 2.35, 2.35, 1.2, big, size=54, color=color, bold=True, font=HEAD)
         text(s, x + 0.3, 3.6, 2.35, 1.1, small, size=16, color=MUTED)
-    text(s, 0.6, 5.0, 12.13, 0.5, "qwen3.5:4b via Ollama  ·  Intel i5-11300H  ·  16 GB RAM  ·  no GPU",
+    text(s, 0.6, 5.0, 12.13, 0.5, "qwen3.5:4b via Ollama  ·  Intel i5-11300H  ·  16 GB RAM  ·  GTX 1650 4 GB",
          size=16, color=MUTED)
 
 

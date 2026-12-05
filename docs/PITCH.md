@@ -15,7 +15,7 @@ Deck: [slides/Aegis_pitch.pptx](slides/Aegis_pitch.pptx) (9 slides, speaker note
 | 4 | **Live demo** (Wi-Fi off) | 2:00 | See demo script below: steps 1 → 3 → 7. |
 | 5 | **Architecture** | 0:30 | Diagram from `docs/ARCHITECTURE.md`. Plain code is always on and cheap. The LLM wakes only when the watcher triggers. Two processes share only one SQLite file, so nothing listens on the network. ACP over stdio into JetBrains Air. |
 | 6 | **Trust: why you can rely on it** | 0:30 | (1) Validated citations: every evidence line must appear verbatim in the diff, and every source must have been returned by a tool. Otherwise the verdict is downgraded to UNEXPLAINED. (2) Black box: every LLM call and tool call is logged with exact arguments. (3) Backup before every revert. (4) Nothing changes without the operator's approval and a before/after diff. |
-| 7 | **Works on weak hardware** | 0:25 | qwen3.5:4b on an i5-11300H with 16 GB RAM, CPU only. Latency per verdict ⟨x s⟩ median. Scenario accuracy ⟨n/8⟩ steps correct. Idle cost: watcher only, about 0 % CPU. |
+| 7 | **Works on weak hardware** | 0:25 | qwen3.5:4b on an i5-11300H with 16 GB RAM and a GTX 1650 4 GB (partial GPU offload). Latency per verdict ⟨x s⟩ (eval so far: ≈ 38 s). Accuracy ⟨n/8⟩ (eval so far: 3/3 fixture changes). Idle cost: watcher only, about 0 % CPU. |
 | 8 | **Data** | 0:15 | MITRE ATT&CK v20.1 (706 techniques, STIX), 5 own runbooks, synthetic demo server with an 8-step attack (safe, private, with known correct answers). Details in `docs/DATASETS.md`. |
 | 9 | **Extensible / what's next** | 0:15 | New runbook = drop a `.md` file and rebuild offline. New tool = one dict. The knowledge base is also an MCP server, so any agent in Air can use it. Next: more file types, voice alerts, a fleet of hosts. |
 | (10) | **Hardware & offline** | – | *Only if any part ran on a stronger machine:* say so, and that it runs fully offline on adequate hardware (PDF requirement). |
@@ -65,7 +65,7 @@ If time allows, show the black box: the audit log with tool arguments.
 5. **How many resources does it use?**
    When idle, only the watcher runs (file events plus hashing), and the LLM is not loaded. On a change, Ollama loads
    the 4B model (about ⟨x⟩ GB RAM), judges in ⟨x s⟩, and keeps it warm for 10 minutes. The knowledge index is about
-   4 MB of SQLite. CPU only: no GPU needed.
+   4 MB of SQLite. It runs on the CPU; our measurements used a GTX 1650 (4 GB), which speeds it up.
 
 Extra questions to prepare:
 - *Why are the notes trusted? An attacker could write one too.* The notes file can be protected too. A note only
