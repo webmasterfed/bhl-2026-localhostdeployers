@@ -45,6 +45,10 @@ regenerates `contracts/fixtures/change_*.json` from the real diff code.
 - **Re-edits:** if a file changes again while its change is still `pending`, that change
   is updated in place (same `change_id`, new hunks and `detected_at`). Once the brain
   has picked it up, a new change is created.
+- **Queue order:** `list_pending_changes` hands out changes that look encrypted first
+  (no model needed, so their restore is offered at once), then the rest oldest first.
+  For the full effect the brain should take one change at a time (`limit=1`) in watch
+  mode, so an encryption that happens mid-batch does not wait behind slow verdicts.
 - **Edit then undo:** if a file goes back to its baseline while its change is still
   `pending`, that change is set to `reverted`.
 - **is_binary** is true if either the old or the new content is binary.
