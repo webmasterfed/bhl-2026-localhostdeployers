@@ -222,7 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Runtime data: SQLite DB, backups, logs (CONTRACTS §1)
+# Runtime data: SQLite DB, backups, logs (CONTRACTS §1) — anchored so knowledge/data stays tracked
 /data/
 .DS_Store
 .idea/
