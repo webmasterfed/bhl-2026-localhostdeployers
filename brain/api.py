@@ -276,7 +276,10 @@ class Brain:
                     cancelled: asyncio.Event) -> str:
         try:
             if not await self.llm.warmup():
-                await emit({"type": "text", "text": "⚠️ Local model unavailable — rule-based verdicts only.\n"})
+                await emit({"type": "text", "text": (
+                    "ℹ️ Local LLM not running: verdicts come from the trained classifier, without LLM explanations.\n"
+                    if self.config.get("decision_engine") == "classifier"
+                    else "⚠️ Local model unavailable — rule-based verdicts only.\n")})
             reset = getattr(self.backend, "reset_processing", None)
             if reset:
                 try:

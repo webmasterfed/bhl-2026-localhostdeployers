@@ -89,6 +89,7 @@ _TITLES: dict[str, tuple[Callable[[dict], str], str]] = {
     "get_change_notes": (lambda a: "Checking change notes" + (f" for {a['path']}" if a.get("path") else ""), "read"),
     "search_playbooks": (lambda a: f"Searching playbooks: {str(a.get('query', ''))[:60]}", "search"),
     "get_technique": (lambda a: f"Looking up technique {a.get('technique_id', '?')}", "search"),
+    "classify_change": (lambda a: f"Scoring {a.get('change_id', '?')} with the trained classifier", "think"),
     "submit_verdict": (lambda a: f"Submitting verdict for {a.get('change_id', '?')}", "other"),
 }
 
@@ -116,6 +117,10 @@ def summarize(tool: str, result: Any) -> str:
         return f"{len(result.get('items', []))} earlier change(s)"
     if tool == "get_status":
         return f"{result.get('pending', 0)} pending, {result.get('judged', 0)} judged"
+    if tool == "classify_change":
+        p = result.get("p_malicious", 0.0)
+        return f"P(attack) {p * 100:.1f}%" + (f", most likely {result.get('technique')} ({result.get('label')})"
+                                              if p >= 0.15 else ", looks routine")
     if tool == "submit_verdict":
         return f"verdict {result.get('verdict_id')} saved" if result.get("ok") else \
             f"rejected: {len(result.get('errors', []))} validation error(s)"
@@ -172,6 +177,28 @@ class Registry:
         self.tools: dict[str, dict] = {t["name"]: t for t in
                                        list(self.backend.sensing_tools) + list(self.backend.knowledge_tools)}
         self._n = 0
+        if "get_change" in self.tools:
+            self.tools["classify_change"] = self._classifier_tool()
+
+    def _classifier_tool(self) -> dict:
+        get_change = self.tools["get_change"]["fn"]
+
+        def classify_change(change_id: str) -> dict:
+            from brain import classifier
+            change = get_change(change_id=change_id)
+            if not isinstance(change, dict) or "error" in change:
+                return change if isinstance(change, dict) else {"error": "get_change failed"}
+            try:
+                return classifier.predict_change(change)
+            except classifier.ModelMissing as exc:
+                return {"error": str(exc)}
+
+        return {"name": "classify_change", "fn": classify_change,
+                "description": "Score a change with the trained change classifier: for each hunk, the probability "
+                               "that it is an attack, the most likely MITRE ATT&CK technique, the line that drove "
+                               "the score and the strongest signals.",
+                "parameters": {"type": "object", "properties": {"change_id": {"type": "string"}},
+                               "required": ["change_id"]}}
 
     # -- schema ------------------------------------------------------------
     def ollama_tools(self, include_submit: bool = True, only: list[str] | None = None) -> list[dict]:
