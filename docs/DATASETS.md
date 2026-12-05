@@ -59,7 +59,7 @@ for example `persistence-ssh-keys.md › ## 2. Response`.
   (the attacker's IP is 203.0.113.7 from the TEST-NET-3 documentation range, and the SSH keys are random fake strings).
   The "encryption" is a local XOR with a SHA-256 keystream.
 - **Privacy:** no personal or company data. Names, the company, the NIP number and the bank accounts are invented.
-- **Ground truth:** every step has a known correct verdict (see README), so we can measure the agent's accuracy.
+- **Ground truth:** every step has a known correct verdict (see [GUIDE.md](GUIDE.md)), so we can measure the agent's accuracy.
 - **Reproducibility:** `run_demo.py --reset` restores the exact starting state for every rehearsal.
 
 The files are built so that every malicious edit lands in its own diff hunk, separated from legitimate edits by at least
