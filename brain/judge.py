@@ -74,7 +74,8 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
         return None
     notes = await registry.dispatch("get_change_notes", {"path": change["path"], "since_minutes": NOTES_WINDOW_MIN},
                                     ctx, emit)
-    search = await registry.dispatch("search_playbooks", {"query": _query(change), "k": 3}, ctx, emit)
+    query = ("ransomware data encrypted for impact T1486 " + change["path"]) if change.get("looks_encrypted")         else _query(change)
+    search = await registry.dispatch("search_playbooks", {"query": query, "k": 3}, ctx, emit)
     notes = notes if "error" not in notes else {"notes": []}
     search = search if "error" not in search else {"results": []}
 
@@ -106,7 +107,8 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
         registry.save_verdict(change_id, final, ctx, errors=errors if forced else [], valid=not forced)
     saved = ctx.verdict
     assert saved is not None
-    registry.backend.set_change_status(change_id, "judged")
+    if change.get("status") in ("pending", "processing"):     # never reopen a reverted/accepted change
+        registry.backend.set_change_status(change_id, "judged")
     await emit({"type": "verdict", "verdict": saved})
     await emit({"type": "alert", "level": LEVEL[saved["verdict"]],
                 "title": f"{saved['verdict']}: {change['path']}", "verdict_id": saved["verdict_id"]})

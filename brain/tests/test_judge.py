@@ -118,3 +118,9 @@ def test_hunk_verdicts_worst_wins():
     t = theirs(verdict="UNEXPLAINED", hunk_verdicts=[{"hunk_id": 1, "verdict": "OURS"}, {"hunk_id": 2, "verdict": "THEIRS"}])
     v, _ = run_judge("chg_12", ScriptedLLM(reply(call("submit_verdict", **t))))
     assert v["verdict"] == "THEIRS" and v["recommended_action"]["hunk_ids"] == [2] and "hunk_verdicts" not in v
+
+
+def test_rejudge_does_not_reopen_closed_change():
+    ft.WORLD.changes["chg_12"]["status"] = "reverted"
+    v, _ = run_judge("chg_12", ScriptedLLM(reply(call("submit_verdict", **theirs()))))
+    assert v["verdict"] == "THEIRS" and ft.get_change("chg_12")["status"] == "reverted"

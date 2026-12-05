@@ -102,10 +102,12 @@ class Brain:
             ok = bool(res.get("ok"))
             msg = f"Accepted change {cid}." if ok else None
             audit = ("change_accepted", {"change_id": cid, "path": path, "ok": ok})
-        self.registry.audit(audit[0], audit[1], actor="agent")
+        if not self.backend.actions_self_audit:
+            self.registry.audit(audit[0], audit[1], actor="agent")
         if ok:
-            status = {"revert_hunks": "reverted", "restore_file": "reverted", "accept": "accepted"}[t]
-            await self._call(self.backend.set_change_status, cid, status)
+            if not self.backend.actions_self_audit:
+                status = {"revert_hunks": "reverted", "restore_file": "reverted", "accept": "accepted"}[t]
+                await self._call(self.backend.set_change_status, cid, status)
             await emit({"type": "text", "text": msg + "\n"})
             return "approved"
         await emit({"type": "text", "text": f"⚠️ Action failed: {res.get('error') or 'unknown error'}\n"})
@@ -129,6 +131,9 @@ class Brain:
         if not verdict:
             return None
         change = ctx.changes[change_id]
+        if change.get("status") in ("reverted", "accepted"):
+            await emit({"type": "text", "text": f"{change_id} was already {change['status']}; no action offered.\n"})
+            return verdict
         action = self._action_for(change, verdict)
         if not action:
             return verdict
