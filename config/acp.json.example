@@ -1,9 +1,9 @@
 {
   "agent_servers": {
     "Change Judge": {
-      "command": "/ABS/PATH/TO/bhl-2026-localhostdeployers/.venv/bin/python",
-      "args": ["/ABS/PATH/TO/bhl-2026-localhostdeployers/run_agent.py"],
-      "env": { "AGENT_BRAIN": "mock" }
+      "command": "C:\\ABS\\PATH\\TO\\bhl-2026-localhostdeployers\\venv\\Scripts\\python.exe",
+      "args": ["C:\\ABS\\PATH\\TO\\bhl-2026-localhostdeployers\\run_agent.py"],
+      "env": { "AGENT_BRAIN": "real", "PYTHONUTF8": "1" }
     }
   }
 }
