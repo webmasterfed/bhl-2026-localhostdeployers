@@ -12,7 +12,7 @@
   "ollama_url": "http://127.0.0.1:11434",
   "ollama_model": "qwen3.5:4b",
   "ollama_options": { "num_ctx": 4096, "num_thread": 4, "temperature": 0.2 },
-  "ollama_keep_alive": "10m",
+  "ollama_keep_alive": "2h",
   "max_agent_steps": 8,
   "auto_accept_ours": false,
   "db_backup_interval_minutes": 10,
