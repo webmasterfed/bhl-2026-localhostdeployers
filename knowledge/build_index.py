@@ -54,6 +54,7 @@ CREATE TABLE techniques (
     source_file TEXT NOT NULL,
     section TEXT NOT NULL
 );
+CREATE TABLE aliases (old_id TEXT PRIMARY KEY, new_id TEXT NOT NULL);  -- revoked ID -> replacement
 """
 
 
@@ -93,8 +94,8 @@ def _attack_id(o: dict) -> str | None:
     return None
 
 
-def parse_mitre(path: Path) -> tuple[list[dict], str]:
-    """Return technique dicts and the ATT&CK version string."""
+def parse_mitre(path: Path) -> tuple[list[dict], str, dict[str, str]]:
+    """Return technique dicts, the ATT&CK version string and {revoked_id: replacement_id}."""
     bundle = json.loads(path.read_text(encoding="utf-8"))
     objs = bundle.get("objects", [])
     version = "unknown"
@@ -139,7 +140,16 @@ def parse_mitre(path: Path) -> tuple[list[dict], str]:
             "mitigations": sorted(set(mit_by_pattern.get(sid, []))),
         })
     out.sort(key=lambda t: t["technique_id"])
-    return out, version
+
+    # Revoked techniques (e.g. T1562.001 -> T1685 in ATT&CK v20): keep a map so old IDs still resolve.
+    all_patterns = {o["id"]: o for o in objs if o.get("type") == "attack-pattern"}
+    aliases: dict[str, str] = {}
+    for o in objs:
+        if o.get("type") == "relationship" and o.get("relationship_type") == "revoked-by":
+            old, new = all_patterns.get(o.get("source_ref")), all_patterns.get(o.get("target_ref"))
+            if old and new and _attack_id(old) and _attack_id(new):
+                aliases[_attack_id(old)] = _attack_id(new)
+    return out, version, aliases
 
 
 def parse_runbook(path: Path) -> list[dict]:
@@ -192,7 +202,8 @@ def build(db_path: Path = INDEX_DB, mitre_path: Path = MITRE_JSON, runbook_dir: 
 
     version, n_tech = "not downloaded", 0
     if mitre_path.exists():
-        techniques, version = parse_mitre(mitre_path)
+        techniques, version, aliases = parse_mitre(mitre_path)
+        con.executemany("INSERT OR REPLACE INTO aliases VALUES (?,?)", sorted(aliases.items()))
         src = rel(mitre_path)
         for t in techniques:
             section = f"{t['technique_id']} {t['name']}"

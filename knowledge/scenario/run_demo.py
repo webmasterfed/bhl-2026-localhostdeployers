@@ -188,7 +188,7 @@ STEPS = {
     2: ("Ania (legit)", "adds ania@backup key + note", "OURS", step2),
     3: ("Attacker", "appends root@kali SSH key", "THEIRS (T1098.004)", step3),
     4: ("Attacker", "cron job curl | sh every 30 min", "THEIRS (T1053.003)", step4),
-    5: ("Attacker", "logging: enabled -> false", "THEIRS (T1562.001)", step5),
+    5: ("Attacker", "logging: enabled -> false", "THEIRS (T1685, was T1562.001)", step5),
     6: ("Attacker", "changes bank account in invoice template", "UNEXPLAINED/THEIRS (T1565.001)", step6),
     7: ("Attacker", "encrypts docs/procedures.txt + ransom note", "THEIRS (T1486)", step7),
     8: ("Marek (no note)", "adds host entry in system/hosts", "UNEXPLAINED", step8),

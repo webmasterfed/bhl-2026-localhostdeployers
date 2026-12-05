@@ -1,10 +1,11 @@
-# Impair Defenses: Disable or Modify Tools
-technique_id: T1562.001
+# Disable or Modify Tools (logging turned off)
+technique_id: T1685
 
 Turning off logging is a common first step of an attack: without logs the team cannot see
 what happened next. A single changed value (enabled: true -> false) is enough.
-MITRE ATT&CK: T1562.001 (Impair Defenses: Disable or Modify Tools), parent T1562
-(Impair Defenses), tactic Defense Evasion.
+MITRE ATT&CK: T1685 (Disable or Modify Tools), tactic Defense Evasion. In ATT&CK
+versions before v20 the same technique was T1562.001 (Impair Defenses: Disable or Modify
+Tools); T1562 and T1562.001 are now revoked and replaced by T1685.
 
 ## 1. Indicators
 - A logging, audit or monitoring setting changed from enabled/true to disabled/false.
