@@ -75,7 +75,6 @@ h2{margin:0;font-size:var(--fs-m);color:var(--text);font-weight:700;letter-spaci
   <span class="k"><b id="c_files">–</b>files protected</span>
   <span class="k"><b id="c_today">–</b>changes today</span>
   <span class="k"><b id="c_danger" class="DANGEROUS-c">–</b>dangerous blocked</span>
-  <span class="k"><b id="c_avg">–</b>avg time to verdict</span>
   <span class="sp"></span>
   <span class="w" id="watcher">watcher …</span>
   <span id="model" class="k"></span>
@@ -191,8 +190,7 @@ function render(){
   $("model").textContent=s.model;
   const c=s.counters;
   $("c_files").textContent=c.watched_files; $("c_today").textContent=c.changes_today;
-  $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds+" s";
-  banner(s); drawMap(s);
+  $("c_danger").textContent=c.dangerous_blocked;  banner(s); drawMap(s);
 
   const tl=$("timeline"); tl.replaceChildren();
   if(!s.timeline.length)tl.append(el("div","empty","All quiet — watching "+c.watched_files+" files"));
