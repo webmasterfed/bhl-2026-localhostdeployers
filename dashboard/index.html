@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aegis — Situation room</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#2a313c;--text:#e6edf3;--dim:#8b96a5;
+ --green:#3fb950;--yellow:#e3b341;--red:#f85149;--grey:#6e7681;--blue:#58a6ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+ font:16px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+body{display:grid;grid-template-rows:auto auto 1fr;gap:14px;padding:14px 18px;max-height:100vh}
+.mono{font-family:Consolas,"Cascadia Mono",Menlo,monospace}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{margin:0;font-size:28px;letter-spacing:.5px}
+header h1 span{color:var(--dim);font-weight:400;font-size:18px;margin-left:8px}
+.sp{flex:1}
+.pill{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:15px;white-space:nowrap}
+.pill.ok{border-color:var(--green);color:var(--green)}.pill.bad{border-color:var(--red);color:var(--red)}
+.pill.off{border-color:var(--blue);color:var(--blue);font-weight:600}
+.counters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.counter{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
+.counter b{display:block;font-size:40px;line-height:1.1}.counter span{color:var(--dim);font-size:15px}
+main{display:grid;grid-template-columns:1.1fr 1.4fr 1fr;gap:14px;min-height:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
+section h2{margin:0 0 8px;font-size:15px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.scroll{overflow:auto;min-height:0;flex:1}
+.col{display:grid;grid-template-rows:1fr 1fr;gap:14px;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{border:2px solid var(--grey);border-radius:8px;padding:8px 10px;background:#12171e;overflow:hidden}
+.tile .ic{font-size:20px}.tile .nm{font-size:14px;word-break:break-all}.tile .lb{font-size:13px;font-weight:700;margin-top:2px}
+.tile.SAFE{border-color:var(--green)}.tile.SAFE .lb{color:var(--green)}
+.tile.REVIEW{border-color:var(--yellow)}.tile.REVIEW .lb{color:var(--yellow)}
+.tile.DANGEROUS{border-color:var(--red);background:#2a1416}.tile.DANGEROUS .lb{color:var(--red)}
+.tile.none .lb{color:var(--dim)}.tile.JUDGING{border-color:var(--blue)}.tile.JUDGING .lb{color:var(--blue)}
+.row{display:grid;grid-template-columns:70px 1fr auto;gap:4px 10px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover,.row.sel{background:#1c232d}
+.row .t{color:var(--dim);font-size:14px}.row .f{word-break:break-all}
+.row .v{font-weight:700;white-space:nowrap}.row .m{grid-column:2/4;color:var(--dim);font-size:14px}
+.SAFE-c{color:var(--green)}.REVIEW-c{color:var(--yellow)}.DANGEROUS-c{color:var(--red)}.JUDGING-c{color:var(--blue)}
+.empty{color:var(--dim);text-align:center;padding:40px 10px;font-size:22px}
+.detail p{margin:6px 0}.detail h3{margin:12px 0 4px;font-size:14px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+.detail code,.detail pre{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:4px 8px;word-break:break-all;white-space:pre-wrap}
+.detail pre{margin:4px 0}
+.alog div{font-size:13px;padding:3px 0;border-bottom:1px solid #20262f;word-break:break-all}.alog i{color:var(--dim);font-style:normal}
+.err{color:var(--yellow);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡 Aegis<span>situation room</span></h1>
+  <div class="sp"></div>
+  <div class="pill" id="watcher">watcher …</div>
+  <div class="pill mono" id="model">model …</div>
+  <div class="pill off" id="offline">⛔ OFFLINE · all local</div>
+</header>
+<div class="counters">
+  <div class="counter"><b id="c_files">–</b><span>watched files</span></div>
+  <div class="counter"><b id="c_today">–</b><span>changes today</span></div>
+  <div class="counter"><b id="c_danger" class="DANGEROUS-c">–</b><span>dangerous blocked</span></div>
+  <div class="counter"><b id="c_avg">–</b><span>avg seconds per verdict</span></div>
+</div>
+<main>
+  <section><h2>Protected files</h2><div class="scroll"><div class="grid" id="files"></div></div></section>
+  <section><h2>Live timeline</h2><div class="scroll" id="timeline"></div></section>
+  <div class="col">
+    <section><h2>Detail</h2><div class="scroll detail" id="detail"><div class="empty" style="font-size:16px">Click a timeline entry</div></div></section>
+    <section><h2>Audit log (last 20)</h2><div class="scroll alog mono" id="audit"></div></section>
+  </div>
+</main>
+<script>
+"use strict";
+const ICON={SAFE:"🟢",REVIEW:"🟡",DANGEROUS:"🔴",JUDGING:"⏳"};
+let state=null, selected=null;
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function hhmmss(ts){const d=new Date(ts);return isNaN(d)?"":d.toLocaleTimeString([], {hour12:false})}
+
+function render(){
+  const s=state; if(!s)return;
+  const w=$("watcher"); w.textContent=s.watcher_alive?"● watcher alive":"○ watcher DEAD"; w.className="pill "+(s.watcher_alive?"ok":"bad");
+  $("model").textContent=s.model;
+  const c=s.counters;
+  $("c_files").textContent=c.watched_files; $("c_today").textContent=c.changes_today;
+  $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds;
+
+  const fg=$("files"); fg.replaceChildren();
+  if(!s.files.length) fg.append(el("div","empty",s.error||"No files yet"));
+  for(const f of s.files){
+    const key=f.verdict||(f.action==="judging"?"JUDGING":"none");
+    const t=el("div","tile "+key);
+    t.append(el("div","ic",ICON[key]||"⚪"), el("div","nm mono",f.path));
+    const label=f.verdict?f.verdict+(f.action&&f.action!=="pending"?" · "+f.action:""):(key==="JUDGING"?"JUDGING…":"unchanged");
+    t.append(el("div","lb",label)); fg.append(t);
+  }
+
+  const tl=$("timeline"); tl.replaceChildren();
+  if(!s.timeline.length){
+    tl.append(el("div","empty","✅ All quiet — watching "+c.watched_files+" files"));
+  }
+  for(const it of s.timeline){
+    const key=it.verdict||"JUDGING";
+    const r=el("div","row"+(it.change_id===selected?" sel":""));
+    r.append(el("div","t mono",hhmmss(it.detected_at)), el("div","f mono",it.path),
+             el("div","v "+key+"-c",(ICON[key]||"")+" "+(it.verdict||"JUDGING")));
+    r.append(el("div","m",it.decided_by+"  →  "+it.action));
+    r.onclick=()=>{selected=it.change_id;render()};
+    tl.append(r);
+  }
+
+  const d=$("detail"); d.replaceChildren();
+  const it=s.timeline.find(x=>x.change_id===selected);
+  if(!it){d.append(el("div","empty","Click a timeline entry")); d.firstChild.style.fontSize="16px";}
+  else{
+    const x=it.detail;
+    d.append(el("p","", (ICON[it.verdict||"JUDGING"]||"")+" "+(it.verdict||"JUDGING")+" — "+it.path));
+    d.append(el("p","", "Decided by "+it.decided_by+" · action: "+it.action+(x.confidence?" · "+x.confidence+" confidence":"")));
+    d.append(el("h3","","Reason"), el("p","",x.reason||"—"));
+    d.append(el("h3","","Technique"), el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
+    d.append(el("h3","","Evidence"));
+    if(x.evidence&&x.evidence.length){const pre=el("pre","mono",x.evidence.map(e=>"hunk "+e.hunk_id+": "+e.text).join("\n"));d.append(pre)}
+    else d.append(el("p","","—"));
+    d.append(el("h3","","Sources"));
+    if(x.sources&&x.sources.length) for(const so of x.sources) d.append(el("p","mono",so.source_file+" § "+String(so.section||"").replace(/^#+\s*/,"")));
+    else d.append(el("p","","—"));
+  }
+
+  const a=$("audit"); a.replaceChildren();
+  for(const r of s.audit){const row=el("div");row.append(el("i","",hhmmss(r.ts)+" "),document.createTextNode(r.actor+" · "+r.action+" "+r.summary));a.append(row)}
+}
+
+async function poll(){
+  try{
+    const r=await fetch("/api/state",{cache:"no-store"}); state=await r.json(); render();
+  }catch(e){ const w=$("watcher"); w.textContent="dashboard lost the server"; w.className="pill bad"; }
+}
+poll(); setInterval(poll,2000);
+</script>
+</body>
+</html>
