@@ -1,0 +1,4 @@
+# <file system> <mount point> <type> <options> <dump> <pass>
+UUID=11111111-2222-3333-4444-555555555555 /     ext4 defaults,errors=remount-ro 0 1
+UUID=66666666-7777-8888-9999-000000000000 /var  ext4 defaults,noatime           0 2
+tmpfs                                     /tmp  tmpfs defaults,nosuid,nodev     0 0

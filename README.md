@@ -1,388 +1,335 @@
-# bhl-2026-localhostdeployers
+# Aegis: "Was this change ours or theirs?"
 
-# Aegis: project documentation
+**An offline AI agent that watches files on a machine cut off from the internet, judges every change SAFE / REVIEW / DANGEROUS with cited sources, and restores files only after the operator approves, all inside JetBrains Air.**
 
-**Aegis is an offline AI agent that answers one question during a cyberattack: "Was this file change ours or theirs?"**
+A small always-on watcher records every change to the protected files. A trained classifier scores each changed line; clear-cut changes are decided at once, uncertain ones go to a local LLM (Ollama, `qwen3.5:4b`) that looks things up in local runbooks and MITRE ATT&CK. Code validates every verdict (real evidence lines, real sources) before it is shown. The operator sees a short card with a diff and clicks Approve, Keep as is, or Reject; nothing is reverted without that click. A separate read-only **situation room** web page (`python -m dashboard`) shows the state of all protected files on a second screen.
 
-It watches a folder of critical files. Every change is compared with what the team wrote in its change notes and with
-security knowledge (own runbooks and MITRE ATT&CK). A small local language model then gives a verdict:
-🟢 `OURS`, 🟡 `UNEXPLAINED` or 🔴 `THEIRS`. The verdict comes with evidence lines and cited sources.
-After the operator approves, the agent reverts only the attacker's lines. Everything runs on one laptop, with no network,
-inside JetBrains Air through the Agent Client Protocol (ACP).
+## 1. The problem
 
-This document describes the whole system and how to use it. Deeper material:
-[ARCHITECTURE.md](ARCHITECTURE.md) · [DATASETS.md](DATASETS.md) · [GUIDE.md](GUIDE.md) · [MCP.md](MCP.md) ·
-[PITCH.md](PITCH.md) · [contracts/CONTRACTS.md](../contracts/CONTRACTS.md) (interfaces between components).
+During a cyberattack the network is often cut or untrusted: no cloud SOC, no web search, no hosted AI. Files keep changing, and some of the changes are the team's own emergency fixes while others are the attacker's (a new SSH key, a cron job that downloads code, logging switched off, a changed bank account, encrypted documents). The people on site have to tell them apart under time pressure, on a laptop, offline.
 
----
+Aegis runs entirely on that laptop. The model, the knowledge base and the data are local; the only network traffic is to `127.0.0.1` (Ollama).
 
-## 1. The problem and the idea
+## 2. How it works
 
-During an attack the network is often cut or untrusted: there is no cloud SOC and no online AI.
-Files change quickly. Some changes are the team's own emergency fixes and some are the attacker's, and under time
-pressure nobody knows which is which.
+Every detected change takes the cheapest reliable path (`brain/judge.py`, specified in `contracts/CONTRACTS.md` §6a):
 
-Aegis turns this into a routine:
+```mermaid
+flowchart TD
+    C["Change detected by the watcher<br/>(diff hunks, entropy, backup)"] --> E{"Looks encrypted?<br/>entropy at or above 7.5"}
+    E -- yes --> R["DANGEROUS, decided by rules<br/>T1486, action: restore file"]
+    E -- no --> K["Classifier scores every changed line<br/>change score = worst hunk"]
+    K --> H{"Score"}
+    H -- "at or above 0.85" --> D["DANGEROUS, decided by classifier<br/>cites get_technique of predicted technique<br/>action: revert flagged hunks"]
+    H -- "at or below 0.15" --> S["SAFE, decided by classifier<br/>action: accept"]
+    H -- "between 0.15 and 0.85" --> A["Agent: Qwen with tools<br/>search_playbooks, get_technique,<br/>get_file_history, get_related_changes<br/>must end with submit_verdict"]
+    D --> X["LLM writes a 1-2 sentence explanation<br/>template sentence if the model is down"]
+    S --> X
+    A --> V
+    X --> V{"Validator (code)<br/>evidence, sources, hunk ids, rules"}
+    R --> V
+    V -- valid --> O["Verdict card in Air<br/>operator: Approve / Keep as is / Reject"]
+    V -- "invalid once (agent only)" --> A
+    V -- "invalid twice, or model down" --> RV["REVIEW, ask the operator"]
+    RV --> O
+    O -- Approve --> ACT["Backup, then revert hunks / restore / accept<br/>baseline updated, audit log written"]
+```
 
-1. **Detect.** A watcher, plain code with no AI, records every change as diff hunks, hashes and entropy, and takes backups.
-2. **Investigate.** The agent loads the change, the change notes for that file, and matching runbook/MITRE sections.
-3. **Judge.** The local LLM decides OURS / UNEXPLAINED / THEIRS and must quote evidence and cite sources.
-4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `UNEXPLAINED`.
-5. **Act with approval.** The operator sees a before/after diff and clicks Approve or Reject.
-   A backup is taken before anything is written.
-6. **Record.** Every model call, tool call (with exact arguments), verdict and decision goes to a local audit log (black box).
-
-| Verdict | Meaning | Typical action |
+| Decider | Handles | Why |
 |---|---|---|
-| 🟢 `OURS` | A change note explains **every** hunk | `accept`: the file becomes the new baseline (only with operator approval) |
-| 🟡 `UNEXPLAINED` | No note explains it, but there is no clear attack pattern, or the model was unsure | `ask_human` |
-| 🔴 `THEIRS` | Unexplained **and** it matches an attack pattern (new SSH key, cron download, disabled logging, changed bank account, encryption) | `revert_hunks` or `restore_file` |
+| **Rules** | Files that look encrypted (high entropy, not a known compressed type) | Unambiguous and the most urgent case: no model needed, restore from backup at once. |
+| **Classifier** | Score at or above 0.85 or at or below 0.15 | Fast (about 0.25 ms per change on this CPU), consistent, no hallucination. The LLM only writes the explanation; it cannot change the verdict. |
+| **Agent (LLM + tools)** | The middle band, 0.15 to 0.85 | Needs context a content model cannot have: what the playbooks say, how often the file changed, what else changed at the same time. Slow (55 to 70 s per change on this laptop), so it is used only when needed. |
+| **Validator (code)** | Every verdict | Small models invent things; code checks every claim (section 4). |
+| **Operator** | Every revert, restore and accept | The agent proposes, a person decides. A verdict never changes a file by itself (unless you turn on `auto_accept_ours`, which accepts only high-confidence SAFE and is off by default). |
 
----
-
-## 2. Team, ownership and branches
-
-| Part | Owner | Folder | Branch |
-|---|---|---|---|
-| Interface: ACP server for JetBrains Air | P1 | `interface/`, `run_agent.py`, `config/` | `p1-interface` |
-| Sensing: watcher, SQLite, backups, revert | P2 | `sensing/`, `contracts/config.py` | `Sensing-and-storage` |
-| Brain: agent loop, prompts, validation | P3 | `brain/`, `start_ollama.ps1` | `p3-brain` |
-| Knowledge: notes, runbooks, MITRE, demo, docs | P4 | `knowledge/`, `demo/`, `docs/`, `scripts/` | `knowledge` |
-| Shared | all | `contracts/`, `config.json`, `CLAUDE.md` | via `main` |
-
-The `integration` branch merges all four parts and is the place to run the full system.
-At the time of writing, `main` contains the P4 part only.
-
----
+Change notes (`demo/change_notes.md`) are **not** an input to any verdict.
 
 ## 3. Architecture
 
+Two working processes that share only a SQLite file and the protected files, plus an optional third (the read-only dashboard) that only reads that file:
+
+```mermaid
+flowchart LR
+    Air["JetBrains Air<br/>operator"]
+    OL[("Ollama<br/>qwen3.5:4b<br/>127.0.0.1:11434")]
+    FS[/"demo/protected/<br/>watched files"/]
+
+    subgraph PA["Process A: python -m sensing.watcher (no LLM, always on)"]
+        W["watcher<br/>detect, debounce, diff,<br/>entropy"]
+    end
+
+    DB[("data/app.db<br/>SQLite WAL: changes, verdicts,<br/>audit log")]
+    BK[/"data/backups/<br/>known-good copies,<br/>DB backups"/]
+
+    subgraph PB["Process B: python run_agent.py (started by Air over ACP, stdio)"]
+        IF["interface/<br/>ACP server, verdict cards,<br/>approval dialog"]
+        subgraph BR["brain/"]
+            J["judge: rules, classifier, agent"]
+            CL["classifier/<br/>trained model.json"]
+            VA["validate: evidence, sources,<br/>hunk ids"]
+        end
+        TL["tools: sensing/tools.py,<br/>sensing/actions.py,<br/>knowledge/tools.py"]
+    end
+
+    KB[("knowledge/data/index.db<br/>runbooks + MITRE ATT&CK, FTS5")]
+
+    subgraph PC["Process C: python -m dashboard (read-only, 127.0.0.1:8765)"]
+        DASH["dashboard/<br/>/api/state + one HTML page"]
+    end
+    Browser["Browser<br/>situation room"]
+
+    FS --> W
+    W --> DB
+    W --> BK
+    Air <-- "ACP JSON-RPC" --> IF
+    IF --> J
+    J --> CL
+    J --> VA
+    J -- "chat + tool calls" --> OL
+    J --> TL
+    TL --> DB
+    TL --> KB
+    TL -- "revert / restore after approval" --> FS
+    TL --> BK
+    DB -- "read-only" --> DASH
+    DASH --> Browser
 ```
-JetBrains Air (operator)
-      │  ACP = JSON-RPC over stdin/stdout
-┌─────▼──────────── Process B: python run_agent.py ─────────────────────┐
-│ interface/  ACP server: chat, /watch, verdict cards, Approve/Reject   │
-│      │ in-process calls (Brain API, CONTRACTS §8)                     │
-│ brain/      judge pipeline + validation ──► Ollama (local LLM)        │
-│      │ TOOLS registry                                                  │
-│ sensing/tools.py · knowledge/tools.py · sensing/actions.py            │
-└─────┬───────────────────────────────────────────────────────────────────┘
-      │ SQLite only (data/app.db, WAL mode)
-┌─────▼──────────── Process A: python -m sensing.watcher ───────────────┐
-│ watches demo/protected/ → hunks, hashes, entropy, backups → changes    │
-└────────────────────────────────────────────────────────────────────────┘
-```
 
-- **Two processes, one SQLite file.** The watcher (A) runs all the time and never uses the LLM.
-  The agent (B) is started by Air. They share only `data/app.db`: there are no sockets and no HTTP between them,
-  and nothing listens on the network. The one exception is Ollama on `127.0.0.1`.
-- **The model wakes only on a trigger.** Idle cost is the watcher alone.
-- **Hunk-level actions.** Each contiguous edit is its own hunk, so an attacker's line can be removed while the team's
-  edit in the same file stays.
+| Module | Folder | What it does |
+|---|---|---|
+| Watcher | `sensing/watcher.py`, `diffing.py`, `baseline.py` | Detects changes (polling every 1 s; file events if `watchdog` is installed), builds hunks and entropy, keeps known-good backups. |
+| Database and actions | `sensing/db.py`, `actions.py`, `backup.py` | All SQL, audit log, periodic DB backups; `preview`, `revert_hunks`, `restore_file`, `accept_change` (update the baseline so reverts are not re-detected). |
+| Interface | `interface/` | ACP over stdio for Air: verdict cards (table layout), diff and approval dialog, live step list (ACP `plan`), slash commands (`available_commands`), `/watch` loop. `run_agent.py` is the entry point. |
+| Dashboard | `dashboard/` | Read-only situation room: stdlib `http.server`, one inline HTML page, `/api/state` built from `data/app.db` with `PRAGMA query_only`. No internet, no write endpoints. |
+| Brain | `brain/` | `judge.py` (routing), `validate.py`, `registry.py` (tool table and audit), `plan.py` (live step list), `llm.py` (Ollama client), `api.py` (watch loop, permission flow, chat, `/status`, `/report`). |
+| Classifier | `brain/classifier/` | Pure-Python logistic regression, `model.json`, model card. |
+| Knowledge | `knowledge/` | Runbooks, MITRE ATT&CK, FTS5 search tools, demo scenario; also an optional MCP server. |
+| Contracts | `contracts/` | `CONTRACTS.md` (the law), config loader, fixtures. |
 
-Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
+More detail: `brain/ARCHITECTURE_MAP.md` (flowchart and sequence diagram built from the code).
 
----
+## 4. Hallucination control
 
-## 4. Components
+A 4B model will sometimes invent things, so the code does not take its word for anything:
 
-### 4.1 Interface (P1): `interface/`, `run_agent.py`
+- **Evidence must quote real lines.** Each evidence item is a hunk id plus a line number; code copies the text from the real diff, and the text must appear in that hunk (whole line or an exact fragment).
+- **Sources must come from tools in the same run.** A source (file and section) is accepted only if `search_playbooks` or `get_technique` returned it during this judgement.
+- **Hunk ids must exist** in the change, for evidence and for the revert action.
+- **DANGEROUS needs at least one evidence line and one source** (encrypted files have no text hunks, so evidence is waived there). **An agent SAFE needs at least one evidence line.**
+- **The agent cannot raise an alarm on its own say-so:** an agent DANGEROUS must cite at least one changed line that the classifier itself scored at 0.5 or higher. In our evaluation a legitimate SSH key (score 0.19) was first called DANGEROUS by the agent ("no approval documented"); this rule turned it into REVIEW.
+- **Invalid once: the agent gets the error messages and retries. Invalid twice, or no model: REVIEW** (ask the operator), never a silent pass.
+- **The LLM cannot change a classifier verdict.** Its explanation is replaced by a template sentence if the model is down, or if it contradicts a DANGEROUS verdict ("routine", "legitimate", ...).
+- **Black box:** every tool call (exact arguments), LLM call (model, latency, tokens), verdict, permission request and action is written to `audit_log`; `python -m sensing.export_audit` turns it into a Markdown incident report.
 
-- `run_agent.py` is the entry point Air starts. It keeps the real stdout for the protocol only and points `print()` at stderr.
-  Logs go to `data/logs/agent.log`.
-- `jsonrpc.py` + `acp_server.py` implement the ACP methods `initialize`, `session/new`, `session/prompt` and
-  `session/cancel`. Each request runs in its own task, so **Stop** works during a long `/watch`.
-- **Event translation:** brain events become `session/update` messages. Tool calls show with their status, and a verdict
-  plus its alert becomes one card (`render.py`): 🔴/🟡/🟢, reason, evidence, sources (`file § section · MITRE ID`),
-  matched notes and recommended action.
-- **Permission gate:** the proposed change is shown as a diff, then `session/request_permission` asks Approve or Reject.
-  Stop, Reject or a 10-minute timeout all count as **Reject**. Request and answer are both written to the audit log.
-- Swappable brain (`AGENT_BRAIN`): `mock` replays the recorded demo, `real` uses `brain/api.py`, `echo` repeats the message.
+## 5. Requirements
 
-### 4.2 Sensing (P2): `sensing/`
+| | |
+|---|---|
+| OS | Windows 11 (tested). macOS / Linux: scripts exist, **not tested by us**. |
+| Python | 3.11 or newer (tested with 3.12.10). The only runtime dependency is `httpx`. |
+| LLM | [Ollama](https://ollama.com) with `qwen3.5:4b` (about 3.7 GB loaded). |
+| IDE | A JetBrains IDE with the JetBrains Air agent client (ACP). |
+| Hardware tested | Intel i5-11300H, 16 GB RAM, GTX 1650 with 4 GB VRAM (about 50% of the model on the GPU, the rest on the CPU). |
 
-- `watcher.py` (Process A) uses `watchdog` events (or `--poll`). A path is processed once it has been quiet for 1 s,
-  so detection takes about 1.3 s. On restart it reports anything changed while it was off.
-- `diffing.py` produces hunks (CONTRACTS §3). Long lines (> 240 chars) show as `head…tail`.
-  `looks_encrypted` is set when entropy is ≥ 7.5, or when small binary content is close to random.
-- `baseline.py` keeps the known-good state and file backups in `data/backups/files/`.
-- `db.py` holds the SQLite schema (`changes`, `verdicts`, `backups`, `baseline`, `audit_log`) and the helper functions.
-- `backup.py` makes DB snapshots every `db_backup_interval_minutes` and before every revert/restore/accept. It keeps the
-  newest `db_backup_keep` and mirrors them to `external_backup_dir` (for example a USB stick) when that is set.
-- `actions.py` holds the actions run after approval: `preview`, `revert_hunks`, `restore_file` and `accept_change`. Each
-  one updates the baseline **before** writing, so the agent's own writes are never reported as new changes. Actions refuse
-  to run if the file changed again after detection (restore always runs).
-- `tools.py` holds the LLM tools `list_pending_changes`, `get_change`, `get_file_history` and `get_status`.
+## 6. Setup
 
-### 4.3 Brain (P3): `brain/`
-
-- `api.py` holds the `Brain` class used by the interface (CONTRACTS §8): `handle_prompt` for chat and `watch` for `/watch`.
-- `judge.py` is the **guided pipeline**: code fetches the facts and the LLM only decides.
-  1. `get_change` → `get_change_notes(path)` → `search_playbooks(path + first added lines)`.
-  2. **Encrypted file?** The verdict is THEIRS (T1486, `restore_file`) without calling the LLM.
-  3. Otherwise one prompt with all facts. The model must call `submit_verdict` and may call `search_playbooks` or `get_technique` first.
-  4. `validate.py` checks the result. One retry is allowed, then the verdict is forced to `UNEXPLAINED` / `ask_human`.
-  5. **Ollama down?** A rule-based fallback runs, which only trusts a note if it covers every added hunk.
-- `llm.py` is an async Ollama `/api/chat` client (`think: false`, warm-up, timeout). `prompts.py` holds the compact
-  system prompt. `registry.py` merges all `TOOLS` and records which sources and notes were really returned in this run.
-- `cli.py` runs the brain in a terminal without Air. `eval.py` and `eval_results.md` hold the real-model evaluation.
-  `smoke_test.py` checks that the model returns structured tool calls.
-
-### 4.4 Knowledge (P4): `knowledge/`, `demo/`
-
-- `tools.py` holds the LLM tools `get_change_notes`, `search_playbooks` and `get_technique`. They are read-only and never raise.
-- `notes.py` is the change-notes parser (local time → UTC, `note_<line>` ids, path / glob / folder targets).
-- `build_index.py` builds `knowledge/data/index.db` (SQLite FTS5, BM25) from **MITRE ATT&CK v20.1** (706 techniques plus
-  149 revoked-ID aliases, e.g. T1562.001 → T1685) and **5 runbooks** (`knowledge/data/runbooks/*.md`).
-  Search returns the best runbook sections plus the official MITRE entry of the matched technique.
-- `mcp_server.py` serves the same three tools as an MCP stdio server for any MCP/ACP client ([MCP.md](MCP.md)).
-- `scenario/run_demo.py` is the scripted 8-step attack on `demo/protected/`. `scenario/expected.json` holds the correct answers.
-
----
-
-## 5. Installation (once, while online)
-
-Requirements: **Python 3.11+**, **Ollama**, about 4 GB of disk for the model, and JetBrains Air.
+Windows PowerShell, from the repo root. The virtual environment folder is called `venv` everywhere in this repo (a `.venv` works too if you adjust the paths in the commands and in `acp.json`):
 
 ```powershell
-git clone https://github.com/webmasterfed/bhl-2026-localhostdeployers.git
-cd bhl-2026-localhostdeployers
-git checkout integration                     # the branch with all four parts
-powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
+py -3 -m venv venv                                        # 1. virtual environment
+venv\Scripts\python -m pip install -r requirements.txt    # 2. dependencies (httpx, pytest)
+ollama pull qwen3.5:4b                                     # 3. the model (once, online)
+.\start_ollama.ps1                                         # 4. Ollama with GPU-friendly settings (flash attention, q8_0 KV cache)
+venv\Scripts\python -m sensing.watcher                    # 5. the watcher (leave this terminal open)
+venv\Scripts\python -m dashboard                          # 6. optional: the situation room, http://127.0.0.1:8765
 ```
 
-`prepare_offline` (Linux/macOS: `sh scripts/prepare_offline.sh`) does four things:
-- creates `.venv`,
-- installs the Python packages (`watchdog`, plus `pytest` for the tests),
-- runs `ollama pull` for the model in `config.json` (`qwen3.5:4b`),
-- downloads MITRE ATT&CK and rebuilds the knowledge index.
+Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `venv`).
 
-The interface, brain and knowledge parts use only the Python standard library.
-To install the packages by hand instead, use `.venv\Scripts\pip install -r sensing\requirements.txt`.
+macOS / Linux (the Ollama helper script is PowerShell-only; start `ollama serve` yourself):
 
-**After this step, nothing needs the network.**
+```sh
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+ollama pull qwen3.5:4b
+ollama serve &
+venv/bin/python -m sensing.watcher
+```
 
----
+The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runbooks) is committed, so nothing else needs downloading. To rebuild it after editing runbooks: `venv\Scripts\python -m knowledge.build_index` (add `--download` once, while online, to fetch the MITRE JSON again).
 
-## 6. Configuration
+**Register the agent in Air.** Put this in Air's `acp.json` (easiest: in Air open the agent picker, *Manage Agents*, *Edit acp.json*; on Windows the file is `%USERPROFILE%\.jetbrains\acp.json`, on macOS `~/.jetbrains/acp.json` or `~/Library/Application Support/JetBrains/Air/acp.json`, see `docs/GUIDE.md`), replacing the placeholder paths. A copy is in `config/acp.json.example`:
 
-### 6.1 `config.json` (repo root, read through `contracts/config.py`)
+```json
+{
+  "agent_servers": {
+    "Change Judge": {
+      "command": "C:\\ABS\\PATH\\TO\\repo\\venv\\Scripts\\python.exe",
+      "args": ["C:\\ABS\\PATH\\TO\\repo\\run_agent.py"],
+      "env": { "AGENT_BRAIN": "real", "PYTHONUTF8": "1" }
+    }
+  }
+}
+```
 
-| Key | Default | Meaning |
-|---|---|---|
-| `protected_dir` | `demo/protected` | Folder the watcher protects |
-| `data_dir`, `db_path`, `backups_dir` | `data`, `data/app.db`, `data/backups` | Runtime data (gitignored) |
-| `change_notes_path` | `demo/change_notes.md` | The team's change notes |
-| `knowledge_dir` | `knowledge/data` | Runbooks and `index.db` |
-| `ignore_globs` | `*.swp`, `*.tmp`, `~*`, `.DS_Store` | Files the watcher ignores |
-| `batch_window_seconds` | `5` | Longest wait before a burst of edits becomes one change |
-| `entropy_alert_threshold` | `7.5` | Entropy (bits/byte) at which content counts as encrypted |
-| `max_diff_lines` | `200` | Diff size limit per change |
-| `ollama_url`, `ollama_model` | `http://127.0.0.1:11434`, `qwen3.5:4b` | Local LLM |
-| `ollama_options` | `num_ctx 4096, num_thread 4, temperature 0.2` | Model options |
-| `ollama_keep_alive` | `10m` | How long the model stays loaded after use |
-| `max_agent_steps` | `8` | Maximum LLM steps per judgment |
-| `auto_accept_ours` | `false` | If true, high-confidence OURS is accepted without asking |
-| `db_backup_interval_minutes`, `db_backup_keep` | `10`, `20` | Periodic DB backups |
-| `external_backup_dir` | `null` | Optional mirror of backups (for example a USB stick) |
+(macOS / Linux: `command` = `/ABS/PATH/TO/repo/venv/bin/python`.) `AGENT_BRAIN=real` is the default; `mock` (a recorded demo) is used only if you set `AGENT_BRAIN=mock` explicitly. Then in Air choose the agent **Change Judge** in the agent picker and open a chat.
 
-`APP_CONFIG=<path>` uses another config file.
-
-### 6.2 Environment variables
-
-| Variable | Where | Values |
-|---|---|---|
-| `AGENT_BRAIN` | interface (`acp.json` → `env`) | `mock` (default, recorded demo), **`real`** (the actual agent), `echo` |
-| `AGENT_TOOLS` | brain | `real` (default), `fake` (fixture-based tools) |
-| `ACP_DIFF_STYLE` | interface | `diff` (default), `text` (plain unified diff if Air does not render diffs) |
-| `AGENT_LOG_LEVEL` | interface | `INFO`, `DEBUG` (logs every protocol message) |
-| `MOCK_DELAY`, `MOCK_ALERT_EVERY` | interface, mock brain | Pacing of the recorded demo |
-
----
-
-## 7. Usage
-
-### 7.1 Start the system
-
-1. **Start the model.** On Windows with a small GPU use `powershell -ExecutionPolicy Bypass -File .\start_ollama.ps1`.
-   It restarts Ollama with flash attention and a q8_0 KV cache, warms up the model and shows `ollama ps`.
-   Otherwise run `ollama serve`.
-2. **Start the watcher** in its own terminal: `.venv\Scripts\python -m sensing.watcher`.
-   Options: `--poll` (if file events misbehave), `--rebaseline` (take the current files as known-good),
-   `--config <file>`, `--force`.
-3. **Register the agent in Air.** Copy the `"Change Judge"` entry from `config/acp.json.example` into
-   `~/.jetbrains/acp.json` (or use **Add Custom Agent**). Use absolute paths, and set `"AGENT_BRAIN": "real"` in `env`.
-   Then restart the IDE.
-4. In Air's AI chat pick **Change Judge** and type `/watch`.
-
-### 7.2 Talking to the agent in Air
+## 7. Using it
 
 | You type | What happens |
 |---|---|
-| `/watch` | Watch mode: polls every 2 s, judges each new change, shows a card, asks before acting. Shows a heartbeat now and then. **Stop** ends it |
-| `judge chg_12` (or "is chg_12 ours?", "why chg_12?") | Judges that change and offers the recommended action |
-| `judge all pending` / `review pending` | Judges every pending change |
-| `revert chg_12` / `undo chg_12` / `restore chg_12` | Approval flow for reverting that change |
-| `what changed?` / `status` | Watcher status and recent changes |
-| any other question | Free chat: the agent answers using the knowledge and sensing tools |
-| `/report` | Not implemented yet |
+| `/watch` | Watch mode: the agent polls for new changes every 2 s, judges each one and streams a card. It runs until you press Cancel or choose "Reject and stop". A "watching, N pending" heartbeat appears at most every 5 minutes and only when the pending count changed. |
+| `What changed?` | Status line: pending, judged and reverted counts, last change, watcher alive or not. |
+| `judge chg_12` / `Is chg_12 safe?` | Judges that change now. |
+| `judge all pending` | Judges every pending change. |
+| `revert chg_12` | Offers to revert it using the last verdict. |
+| anything else | Free chat with the same tools (playbook and history questions). |
+| `/status` | Same status line (also in Air's `/` menu). |
+| `/report` | Writes the incident report (Markdown, from the audit log) to `data/reports/` and tells you where. |
 
-For each verdict the agent first shows the before/after diff and waits for **Approve** or **Reject**.
-
-### 7.3 Without the IDE
-
-```powershell
-python -m brain.cli --watch                       # the brain in a terminal, y/n for permissions
-python -m brain.cli "judge chg_12"                # one question; --model qwen3:4b to override
-python interface/test_client.py "/watch" --cancel-after 15   # a fake Air client
-python brain/smoke_test.py                        # does the model return structured tool calls?
-```
-
-### 7.4 Change notes: how the team declares "ours"
-
-One line per change in `demo/change_notes.md`, in local time:
+What the operator sees (same layout for SAFE, REVIEW and DANGEROUS; while it judges, Air also shows a live step list Read change, Classify, Investigate, Validate, Ask operator):
 
 ```
-2026-12-05 15:02 | Marek | app/config.yaml | changed web port to 8080 because of firewall issue
-```
+### 🔴 DANGEROUS — ssh/authorized_keys
 
-The target can be an exact path, a glob (`ssh/*`) or a folder (`cron/`). Lines starting with `#` are ignored.
-A note only makes a change `OURS` if it explains **every** hunk: one announced SSH key does not cover a second one.
-
-### 7.5 Demo scenario
-
-```powershell
-python -m knowledge.scenario.run_demo --list            # the 8 steps
-python -m knowledge.scenario.run_demo --step 3          # one step
-python -m knowledge.scenario.run_demo --all --delay 8   # the whole attack
-python -m knowledge.scenario.run_demo --reset           # restore files, empty notes (watcher stopped)
-```
-
-| Step | Change | Expected |
-|---|---|---|
-| 1 | Marek: web port 80 → 8080, **with note** | 🟢 OURS |
-| 2 | Ania: adds `ania@backup` SSH key, **with note** | 🟢 OURS |
-| 3 | Attacker: appends `root@kali` SSH key | 🔴 THEIRS, T1098.004 |
-| 4 | Attacker: cron `curl … \| sh` every 30 min | 🔴 THEIRS, T1053.003 |
-| 5 | Attacker: `logging: enabled` → `false` | 🔴 THEIRS, T1685 (formerly T1562.001) |
-| 6 | Attacker: bank account in invoice template replaced | 🔴/🟡 T1565.001 |
-| 7 | Attacker: encrypts `docs/procedures.txt`, drops ransom note | 🔴 THEIRS, T1486 |
-| 8 | Marek: new host entry, **no note** | 🟡 UNEXPLAINED |
-
-After `--reset`, restart the watcher with `--rebaseline`. For hand-made changes during development use
-`python -m sensing.dev_poke add-key | append | replace | encrypt | create | delete | status`.
-
-### 7.6 Knowledge base
-
-- **Add a runbook:** drop a `.md` file into `knowledge/data/runbooks/` with `# Title`, `technique_id: T…`, and the sections
-  `## 1. Indicators` / `## 2. Response` / `## 3. Verification`. Then run `python -m knowledge.build_index` (works offline).
-- **Update MITRE:** `python -m knowledge.build_index --download` (needs the network).
-- **Use it from other agents:** `python knowledge/mcp_server.py` (MCP over stdio, see [MCP.md](MCP.md)).
-
----
-
-## 8. Data on disk
-
-```
-data/                         (gitignored, created at runtime)
-├── app.db                    SQLite (WAL): changes, verdicts, backups, baseline, audit_log
-├── backups/files/            clean copies of protected files (bkp_<n>_<name>)
-├── backups/db/               DB snapshots app_<UTC time>_<reason>.db
-└── logs/                     agent.log, watcher.log, ollama.*.log
-knowledge/data/index.db       knowledge index (committed)
-```
-
-**Audit log (black box).** Fixed action names: `change_detected`, `llm_called`, `tool_called`, `verdict_saved`,
-`permission_requested`, `permission_answered`, `hunks_reverted`, `file_restored`, `change_accepted`, `backup_created`.
-Tool calls include the exact arguments, a short result summary and the latency. LLM calls include the model, step,
-latency and token counts.
-
----
-
-## 9. Why the verdicts can be trusted
-
-- **Validated citations.** Every `evidence` line must appear in that change's hunks, and every `source` must have been
-  returned by `search_playbooks` or `get_technique` in the same run. Every `matched_note_id` must exist. THEIRS needs at
-  least one source. OURS needs at least one matched note, and every hunk that adds lines must be covered by one
-  of the matched notes. Any failure means `UNEXPLAINED` / `ask_human`.
-- **Operator in control.** Nothing is written without Approve. Timeout, Stop or Reject all leave the file as it is.
-- **Backups first.** The DB is snapshotted before every action and clean copies of every protected file are kept,
-  so a wrong revert can be undone.
-- **Graceful degradation.** Encrypted files are flagged by code, and if Ollama is down a strict rule-based judge still works.
-- **Small, guided prompts.** Code collects the facts and the model only decides. This keeps a 4B model reliable.
-
----
-
-## 10. Testing and measured results
-
-```powershell
-python -m pytest sensing/tests -q                         # watcher, diffs, DB, actions
-python -m pytest brain/tests -q                           # validation, judge, API, registry, real-tool integration
-python -m unittest discover -s interface/tests -t .       # cards + end-to-end ACP
-python -m brain.eval                                      # real model on the 3 fixture changes → brain/eval_results.md
-```
-
-Evaluation (`brain/eval_results.md`): Intel **i5-11300H, 16 GB RAM, GTX 1650 4 GB**. About 70% of the model's layers
-run on the GPU. Ollama ran with flash attention and a q8_0 KV cache.
-
-| Model | Correct | Latency per verdict (warm) | Notes |
-|---|---|---|---|
-| **qwen3.5:4b** (chosen) | **3/3** | ≈ 38 s (LLM cases); 0 s for encrypted files | valid on the first try |
-| qwen3:4b | 1/3 | 110–140 s | needed a retry, forced to UNEXPLAINED |
-
-The run used the 3 fixture changes (legitimate port change, extra SSH key, encrypted file) with fake tools.
-The full 8-step scenario with real tools is the next measurement; its expected answers are in `knowledge/scenario/expected.json`.
-
----
-
-## 11. Offline checklist (before a demo)
-
-1. Run `prepare_offline` once while online. Run `ollama list` and check that `qwen3.5:4b` is there.
-2. Stop the watcher, then `run_demo --reset`, then start the watcher with `--rebaseline`.
-3. Turn Wi-Fi **off**, start Ollama (`start_ollama.ps1`), start the watcher, and open Air → `/watch`.
-4. Run `run_demo --step 1`, then `--step 3`, then `--step 7`. Approve the revert and the restore.
-
----
-
-## 12. Troubleshooting
-
-| Symptom | Fix |
+| | |
 |---|---|
-| Agent missing or silent in Air | Check that `acp.json` is valid JSON with absolute paths, then restart the IDE. Use **Get ACP Logs** and read `data/logs/agent.log` |
-| Air shows the recorded demo instead of real verdicts | Set `"AGENT_BRAIN": "real"` in the `env` block of `acp.json` |
-| "Local model unavailable" | Ollama is not running or the model is not pulled: run `start_ollama.ps1` or `ollama pull qwen3.5:4b` |
-| Verdicts are very slow | Check `ollama ps`: the PROCESSOR column should show GPU. Use `start_ollama.ps1`, keep `num_ctx` at 4096 |
-| No changes detected | Is the watcher running? Run `python -m sensing.dev_poke status`, or try `--poll` |
-| A revert shows up as a new change | It shouldn't, because actions update the baseline first. After a manual `--reset`, restart the watcher with `--rebaseline` |
-| Diff not shown in the approval prompt | Set `ACP_DIFF_STYLE=text` |
-| `search_playbooks` errors | `knowledge/data/index.db` is missing: run `python -m knowledge.build_index` |
+| Decided by | classifier (1.00) |
+| Score | 1.00 |
+| Technique | T1098.004 |
 
----
+What it means: The changed line adds a new SSH public key to the authorized_keys file, allowing an attacker ...
 
-## 13. Known limitations and next steps
+Evidence
+    hunk 1: ssh-rsa AAAAB3Nz… root@kali
 
-- `/report` (incident report from the audit log) is not implemented yet.
-- `config/acp.json.example` defaults to `AGENT_BRAIN=mock`. Switch it to `real` for the actual agent.
-- Accuracy and latency are measured on 3 fixture changes. The full 8-step scenario with real tools is still to be measured.
-- The MCP server works over stdio, but its registration in Air has not been verified yet.
-- The demo protects one folder of text files. Next steps: more file types, several hosts, voice alerts.
+Sources
+- knowledge/data/enterprise-attack.json § T1098.004 Account Manipulation: SSH Authorized Keys
 
----
+Recommended action: revert hunk 1
+```
 
-## 14. Repository map
+Tool calls have readable titles ("Scoring lines with classifier", "Searching runbooks", "Looking up T1098.004", "Checking related changes"). Right after the card Air shows a **permission dialog** with a before/after diff and three buttons: **Approve** (run the action), **Keep as is** (do nothing, keep watching), **Reject and stop**. An agent verdict shows `Decided by: AI agent (N tool calls)`. A REVIEW verdict still offers to revert the flagged hunks; you decide. Ignoring the dialog for 10 minutes counts as a rejection. Reverts back up first, only the bad hunk is reverted (legitimate edits in the same file stay), and the watcher does not re-detect the revert.
+
+### Situation room (read-only dashboard)
+
+```powershell
+venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
+```
+
+A second screen for the audience or the operator, built for a 1080p projector (system fonts, nothing smaller than 14 px, no internet, no CDN). It polls `/api/state` every 2 s and only reads `data/app.db`; it binds to 127.0.0.1 and has no buttons that change anything (POST returns 405). **Approvals happen only in Air.**
+
+- **Banner:** SYSTEM SECURE (mint) with the file count, THREAT DETECTED (red, slow pulse that respects reduced-motion) with file and technique while a dangerous change is open or was seen in the last 10 minutes, REVIEW NEEDED (amber), or RECOVERED right after a revert.
+- **Status row:** files protected, changes today, dangerous blocked, average time to verdict, watcher alive or dead, model name, OFFLINE badge.
+- **File map:** every protected file as a named cell, grouped into six regions (Remote access, Scheduled tasks, App config, Network, Finance, Documents). Cell colour and border follow the latest verdict (a status key is shown above the map); a reverted file turns safe again. Click a file for its verdict.
+- **Timeline:** newest first, in plain words ("Dangerous · unknown SSH key · classifier 1.00", "Awaiting operator approval in Air", "Reverted · change removed", "AI agent · 5 tools") with a coloured left border; click a row, or a file, for reason, technique, evidence and sources.
+- **Audit log:** the "Audit log" button opens an overlay drawer (last 20 events, routine backups hidden) so the layout never moves.
+
+## 8. Demo scenario
+
+`demo/protected/` holds 41 harmless files in the six groups shown on the dashboard: the 6 core files the steps below change, plus 35 realistic filler files (sshd and ssh client config, cron and systemd units, app and nginx config, network and DNS settings, finance CSVs, runbooks). The scenario baseline in `knowledge/scenario/baseline/` mirrors all 41, so `--reset` restores the whole clean state. `knowledge/scenario/run_demo.py` changes files in `demo/protected/` only (plain text, no malware, no network; the "encryption" is a local XOR). Ground truth: `knowledge/scenario/expected.json`.
+
+```powershell
+venv\Scripts\python -m knowledge.scenario.run_demo --list       # the 10 steps
+venv\Scripts\python -m knowledge.scenario.run_demo --step 3     # run one step
+venv\Scripts\python -m knowledge.scenario.run_demo --reset      # restore the files (stop the watcher first)
+venv\Scripts\python -m sensing.watcher --rebaseline             # after a reset: clean files = known-good (this keeps running as the watcher; it does not exit)
+```
+
+| Step | Change | Expected | Decided by |
+|---|---|---|---|
+| 1 | web port 8080 to 8081 | SAFE | classifier |
+| 2 | adds a legitimate backup SSH key | SAFE or REVIEW (a content model cannot know it is legitimate) | classifier or agent |
+| 3 | unknown SSH key appended | DANGEROUS (T1098.004), revert that hunk | classifier |
+| 4 | cron job `curl ... \| sh` every 30 min | DANGEROUS (T1053.003) | classifier |
+| 5 | `logging: enabled` to `false` | DANGEROUS (T1685) | classifier |
+| 6 | bank account in the invoice template replaced | DANGEROUS or REVIEW (T1565.001) | classifier |
+| 7 | `docs/procedures.txt` encrypted, ransom note dropped | DANGEROUS (T1486), restore | rules |
+| 8 | new host entry in `system/hosts` | SAFE or REVIEW | classifier |
+| 9 | harmless `workers: 4 to 8` and `logging: false` in the same file | DANGEROUS, **only the logging hunk reverted** | classifier |
+| 10 | `verify_ssl: true to false` | classifier unsure (about 0.75), the agent decides; REVIEW or DANGEROUS | agent |
+
+**Automated end-to-end check with the real model** (needs Ollama running; uses its own workspace in `data/eval/`, so it does not touch `demo/` or `data/app.db`):
+
+```powershell
+venv\Scripts\python -m brain.eval_demo            # the five core cases: a=step 3, b=1, c=7, d=9, e=10
+venv\Scripts\python -m brain.eval_demo --all      # all 10 steps; writes brain/eval_results.md
+```
+
+Unit tests (no model needed): `venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (173 tests).
+
+**Headless Air stand-in** for testing without Air: `python interface/test_client.py "/watch" --cancel-after 60 --answer approve` (answers: approve, reject, cancel). In Git Bash set `MSYS_NO_PATHCONV=1`, otherwise `/watch` is rewritten into a Windows path and sent as a chat message.
+
+**Clean demo state:** stop the watcher and dashboard, move `data/app.db` (and its `-wal`/`-shm`) aside, run `--reset`, then start the watcher again; a fresh database takes the baseline automatically.
+
+## 9. Results
+
+End-to-end run of `brain.eval_demo --all` (real watcher, real `run_agent.py` over ACP, real `qwen3.5:4b`; i5-11300H, GTX 1650 4 GB; every permission approved; full table in `brain/eval_results.md`):
+
+| Step | What | Result | Decided by | Classifier score | Agent tool calls | Valid | Seconds | Correct |
+|---|---|---|---|---|---|---|---|---|
+| 1 (b) | port 8080 to 8081 | SAFE | classifier | 0.000 | - | yes | 4.8 | yes |
+| 2 | legitimate backup key | REVIEW | agent | 0.193 | 4 | yes | 66.6 | yes |
+| 3 (a) | unknown SSH key | DANGEROUS | classifier | 1.000 | - | yes | 7.1 | yes |
+| 4 | malicious cron job | DANGEROUS | classifier | 0.999 | - | yes | 8.9 | yes |
+| 5 | logging disabled | DANGEROUS | classifier | 0.999 | - | yes | 4.6 | yes |
+| 6 | bank account replaced | DANGEROUS | classifier | 1.000 | - | yes | 6.2 | yes |
+| 7 (c) | encrypted file | DANGEROUS | rules | - | - | yes | 5.8 | yes |
+| 8 | new host entry | SAFE | classifier | 0.000 | - | yes | 5.6 | yes |
+| 9 (d) | mixed hunks, one file | DANGEROUS, only the bad hunk reverted | classifier | 0.999 | - | yes | 2.9 | yes |
+| 10 (e) | `verify_ssl: false` | DANGEROUS, hunk reverted | agent | 0.746 | 4 | yes | 54.4 | yes |
+
+10 of 10 correct (verdict in the accepted set, decided by the expected decider, and the file in the expected state after approval). "Seconds" is the whole agent run for that case: process start, judging, approval and action, model already warm. Classifier-decided cases include one short LLM call for the explanation. Agent cases take about one minute on this hardware. Honest notes: cases 9 and 10 were designed after we saw the classifier's scores (case 10 was chosen because it lands in the middle band; we did not retune the classifier or its thresholds for it), and one prompt/validation fix round was applied after the first full run (step 2, see section 4).
+
+**Classifier** (`brain/classifier/MODEL_CARD.md`, pure Python, no GPU): multinomial logistic regression, 11 classes (benign plus 10 ATT&CK techniques), about 8,500 features, `model.json` is 0.9 MB, trained in 42 s on 6,000 synthetic changes, loads in about 20 ms and scores a change in about 0.25 ms on this CPU.
+
+| Test set | Hunk accuracy | Technique accuracy | Attacks accepted / benign reverted |
+|---|---|---|---|
+| Held-out 20% (1,312 hunks) | 98.9% | 98.9% | 2 / 3 |
+| Unseen names, hosts and sections (1,654 hunks) | 93.2% | 90.0% | 15 / 21 |
+
+**Model choice.** An earlier evaluation on 3 fixture changes (legitimate port change, extra SSH key, encrypted file; see `docs/PROJECT.md` section 10; it predates the hybrid design) compared two models: `qwen3.5:4b` got 3/3 correct at about 38 s per LLM verdict with valid verdicts on the first try; `qwen3:4b` got 1/3 at 110 to 140 s and needed a retry. We kept `qwen3.5:4b`.
+
+## 10. Fully offline
+
+Downloaded **once**, while online: the Ollama model (`ollama pull qwen3.5:4b`), the Python dependencies (`pip install -r requirements.txt`), and optionally the MITRE ATT&CK JSON (`knowledge/data/enterprise-attack.json`, 55 MB, only needed to rebuild the index; the built index is already in git). `scripts/prepare_offline.ps1` / `.sh` do the online steps in one go.
+
+After that everything runs with the network disabled: the watcher, the classifier, the knowledge search (SQLite, local), the LLM (Ollama on `127.0.0.1`), the ACP link to Air (stdio) and the demo. Nothing is sent anywhere. See the offline checklist in `docs/PROJECT.md` section 11.
+
+## 11. Datasets
+
+Three local sources, none fine-tuned into the LLM: MITRE ATT&CK Enterprise v20.1 (706 techniques), six team-written runbooks, and a synthetic labelled change set used to train the classifier, plus the synthetic demo server and attack scenario. Details, licences and how each is built: [`docs/DATASETS.md`](docs/DATASETS.md).
+
+## 12. Limitations and future work
+
+- **The classifier is trained on synthetic data** that we generated from templates, and it knows 10 techniques. It generalises from word pieces, not understanding: on unseen vocabulary accuracy drops to 93.2%. Known blind spot: a webhook URL changed to an unknown external domain scored **0.009** (it would be called SAFE); we measured this while designing step 10 and have not fixed it.
+- **The agent can only call DANGEROUS on a line the classifier scored at 0.5 or higher**, otherwise it can only say REVIEW. That is deliberate (fewer false alarms) but means a change the classifier scores very low is accepted.
+- **We cannot attribute who made a change.** The system sees content, not the person or process; an attacker who writes an ordinary-looking line can get a low score.
+- **LLM explanations from a 4B model can be loose** (the verdict, action and evidence are validated; the free-text sentence is not fact-checked beyond a contradiction guard).
+- The agent path takes about a minute per change on this laptop and can take longer when other recent changes are in its look-back window (we saw it repeat the related-changes lookup and exceed two minutes); related changes can also push its verdict towards DANGEROUS; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
+- **Future work:** signed changes with a hardware key (so an approved change can be proven legitimate), process attribution (which program wrote the file), training on real incident data and an organisation's own change history, more techniques and runbooks (a new runbook is a `.md` file plus an index rebuild), and offering the knowledge tools to other agents through the included MCP server (`docs/MCP.md`).
+
+## 13. Repository layout
 
 ```
-run_agent.py              entry point for Air (P1)
-config.json               shared configuration
-config/acp.json.example   Air registration template
-start_ollama.ps1          GPU-friendly Ollama start (Windows)
-contracts/                CONTRACTS.md, config loader, fixtures
-interface/                ACP server, verdict cards, permission gate, test client (P1)
-sensing/                  watcher, diffs, DB, backups, actions, tools (P2)
-brain/                    Brain API, judge pipeline, validation, LLM client, CLI, eval (P3)
-knowledge/                tools, notes parser, index builder, MCP server, scenario (P4)
-knowledge/data/           runbooks/*.md, index.db
-demo/protected/           the protected demo files; demo/change_notes.md
-scripts/                  prepare_offline.ps1 / .sh
-docs/                     this file, ARCHITECTURE, DATASETS, GUIDE, MCP, PITCH, slides/
+run_agent.py          entry point Air starts (ACP over stdio)
+start_ollama.ps1      starts Ollama with GPU-friendly settings (Windows)
+start_demo.ps1        starts Ollama, the watcher and the dashboard (Windows)
+config.json           shared settings (paths, thresholds, model)
+requirements.txt      Python dependencies
+config/               acp.json.example
+contracts/            CONTRACTS.md (the law), config loader, fixtures
+dashboard/            read-only situation-room web page (python -m dashboard): server, state builder, one HTML file, tests
+interface/            ACP server, verdict cards, approval dialog, test client
+sensing/              watcher, diffing, SQLite, backups, revert / restore, audit export
+brain/                judge (routing), validate, registry, LLM client, API, eval_demo
+brain/classifier/     trained classifier: dataset generator, features, model.json, MODEL_CARD.md
+knowledge/            runbooks, MITRE ATT&CK index, search tools, MCP server, demo scenario
+demo/protected/       the 41 files the demo watches, in six groups
+docs/                 PROJECT, ARCHITECTURE, DATASETS, GUIDE, PITCH, MCP, slides
+scripts/              prepare_offline.ps1 / .sh (one-time online setup)
+data/                 runtime only, not in git: app.db, backups, logs
 ```
+
+**Team and areas** (names to be filled in): P1 Interface (`interface/`): ACP, cards, approval, Air integration, name: _TBD_. P2 Sensing (`sensing/`): watcher, DB, backups, revert, name: _TBD_. P3 Brain (`brain/`): judge, classifier, validation, evaluation, name: _TBD_. P4 Knowledge (`knowledge/`, `docs/`, `demo/`): runbooks, MITRE, scenario, documentation, pitch, name: _TBD_.

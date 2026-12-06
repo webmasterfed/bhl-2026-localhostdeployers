@@ -4,7 +4,7 @@
 
 It watches a folder of critical files. Every change is compared with what the team wrote in its change notes and with
 security knowledge (own runbooks and MITRE ATT&CK). A small local language model then gives a verdict:
-🟢 `OURS`, 🟡 `UNEXPLAINED` or 🔴 `THEIRS`. The verdict comes with evidence lines and cited sources.
+🟢 `SAFE`, 🟡 `REVIEW` or 🔴 `DANGEROUS`. The verdict comes with evidence lines and cited sources.
 After the operator approves, the agent reverts only the attacker's lines. Everything runs on one laptop, with no network,
 inside JetBrains Air through the Agent Client Protocol (ACP).
 
@@ -24,17 +24,17 @@ Aegis turns this into a routine:
 
 1. **Detect.** A watcher, plain code with no AI, records every change as diff hunks, hashes and entropy, and takes backups.
 2. **Investigate.** The agent loads the change, the change notes for that file, and matching runbook/MITRE sections.
-3. **Judge.** The local LLM decides OURS / UNEXPLAINED / THEIRS and must quote evidence and cite sources.
-4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `UNEXPLAINED`.
+3. **Judge.** A trained classifier (`brain/classifier/`, model card in `brain/classifier/MODEL_CARD.md`) scores every changed line: P(attack) >= 0.85 → DANGEROUS, <= 0.15 → SAFE, otherwise REVIEW (operator decides). The change notes file is not an input. The verdict quotes the deciding line and cites a runbook/MITRE section; the local LLM, when running, only writes the explanation (`decision_engine: "llm"` in config brings back the older LLM judge).
+4. **Validate.** Code checks the verdict. Invented evidence, invented sources or unknown notes downgrade it to `REVIEW`.
 5. **Act with approval.** The operator sees a before/after diff and clicks Approve or Reject.
    A backup is taken before anything is written.
 6. **Record.** Every model call, tool call (with exact arguments), verdict and decision goes to a local audit log (black box).
 
 | Verdict | Meaning | Typical action |
 |---|---|---|
-| 🟢 `OURS` | A change note explains **every** hunk | `accept`: the file becomes the new baseline (only with operator approval) |
-| 🟡 `UNEXPLAINED` | No note explains it, but there is no clear attack pattern, or the model was unsure | `ask_human` |
-| 🔴 `THEIRS` | Unexplained **and** it matches an attack pattern (new SSH key, cron download, disabled logging, changed bank account, encryption) | `revert_hunks` or `restore_file` |
+| 🟢 `SAFE` | A change note explains **every** hunk | `accept`: the file becomes the new baseline (only with operator approval) |
+| 🟡 `REVIEW` | No note explains it, but there is no clear attack pattern, or the model was unsure | `ask_human` |
+| 🔴 `DANGEROUS` | Unexplained **and** it matches an attack pattern (new SSH key, cron download, disabled logging, changed bank account, encryption) | `revert_hunks` or `restore_file` |
 
 ---
 
@@ -93,8 +93,10 @@ Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Event translation:** brain events become `session/update` messages. Tool calls show with their status, and a verdict
   plus its alert becomes one card (`render.py`): 🔴/🟡/🟢, reason, evidence, sources (`file § section · MITRE ID`),
   matched notes and recommended action.
-- **Permission gate:** the proposed change is shown as a diff, then `session/request_permission` asks Approve or Reject.
-  Stop, Reject or a 10-minute timeout all count as **Reject**. Request and answer are both written to the audit log.
+- **Permission gate:** the proposed change is shown as a diff, then `session/request_permission` asks
+  Approve, Keep as is (keep watching) or Reject and stop. Air cancels the turn after a Reject, so *Keep as is*
+  is how the operator leaves a file alone without ending `/watch`. Stop, Keep, Reject or a 10-minute timeout
+  all leave the file unchanged. Each request and answer is written to the audit log once.
 - Swappable brain (`AGENT_BRAIN`): `mock` replays the recorded demo, `real` uses `brain/api.py`, `echo` repeats the message.
 
 ### 4.2 Sensing (P2): `sensing/`
@@ -115,11 +117,11 @@ Full diagram and design decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
 ### 4.3 Brain (P3): `brain/`
 
 - `api.py` holds the `Brain` class used by the interface (CONTRACTS §8): `handle_prompt` for chat and `watch` for `/watch`.
-- `judge.py` is the **guided pipeline**: code fetches the facts and the LLM only decides.
+- `judge.py`: with `decision_engine: "classifier"` (default) the trained model in `brain/classifier/` decides and the LLM explains; with `"llm"` it is the older **guided pipeline**: code fetches the facts and the LLM decides.
   1. `get_change` → `get_change_notes(path)` → `search_playbooks(path + first added lines)`.
-  2. **Encrypted file?** The verdict is THEIRS (T1486, `restore_file`) without calling the LLM.
+  2. **Encrypted file?** The verdict is DANGEROUS (T1486, `restore_file`) without calling the LLM.
   3. Otherwise one prompt with all facts. The model must call `submit_verdict` and may call `search_playbooks` or `get_technique` first.
-  4. `validate.py` checks the result. One retry is allowed, then the verdict is forced to `UNEXPLAINED` / `ask_human`.
+  4. `validate.py` checks the result. One retry is allowed, then the verdict is forced to `REVIEW` / `ask_human`.
   5. **Ollama down?** A rule-based fallback runs, which only trusts a note if it covers every added hunk.
 - `llm.py` is an async Ollama `/api/chat` client (`think: false`, warm-up, timeout). `prompts.py` holds the compact
   system prompt. `registry.py` merges all `TOOLS` and records which sources and notes were really returned in this run.
@@ -150,13 +152,13 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
 ```
 
 `prepare_offline` (Linux/macOS: `sh scripts/prepare_offline.sh`) does four things:
-- creates `.venv`,
+- creates `venv`,
 - installs the Python packages (`watchdog`, plus `pytest` for the tests),
 - runs `ollama pull` for the model in `config.json` (`qwen3.5:4b`),
 - downloads MITRE ATT&CK and rebuilds the knowledge index.
 
 The interface, brain and knowledge parts use only the Python standard library.
-To install the packages by hand instead, use `.venv\Scripts\pip install -r sensing\requirements.txt`.
+To install the packages by hand instead, use `venv\Scripts\pip install -r sensing\requirements.txt`.
 
 **After this step, nothing needs the network.**
 
@@ -180,7 +182,7 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 | `ollama_options` | `num_ctx 4096, num_thread 4, temperature 0.2` | Model options |
 | `ollama_keep_alive` | `10m` | How long the model stays loaded after use |
 | `max_agent_steps` | `8` | Maximum LLM steps per judgment |
-| `auto_accept_ours` | `false` | If true, high-confidence OURS is accepted without asking |
+| `auto_accept_ours` | `false` | If true, high-confidence SAFE is accepted without asking |
 | `db_backup_interval_minutes`, `db_backup_keep` | `10`, `20` | Periodic DB backups |
 | `external_backup_dir` | `null` | Optional mirror of backups (for example a USB stick) |
 
@@ -190,7 +192,7 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 
 | Variable | Where | Values |
 |---|---|---|
-| `AGENT_BRAIN` | interface (`acp.json` → `env`) | `mock` (default, recorded demo), **`real`** (the actual agent), `echo` |
+| `AGENT_BRAIN` | interface (`acp.json` → `env`) | `mock` (recorded demo, only if set), **`real`** (default, the actual agent), `echo` |
 | `AGENT_TOOLS` | brain | `real` (default), `fake` (fixture-based tools) |
 | `ACP_DIFF_STYLE` | interface | `diff` (default), `text` (plain unified diff if Air does not render diffs) |
 | `AGENT_LOG_LEVEL` | interface | `INFO`, `DEBUG` (logs every protocol message) |
@@ -205,12 +207,13 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 1. **Start the model.** On Windows with a small GPU use `powershell -ExecutionPolicy Bypass -File .\start_ollama.ps1`.
    It restarts Ollama with flash attention and a q8_0 KV cache, warms up the model and shows `ollama ps`.
    Otherwise run `ollama serve`.
-2. **Start the watcher** in its own terminal: `.venv\Scripts\python -m sensing.watcher`.
+2. **Start the watcher** in its own terminal: `venv\Scripts\python -m sensing.watcher`.
    Options: `--poll` (if file events misbehave), `--rebaseline` (take the current files as known-good),
    `--config <file>`, `--force`.
 3. **Register the agent in Air.** Copy the `"Change Judge"` entry from `config/acp.json.example` into
-   `~/.jetbrains/acp.json` (or use **Add Custom Agent**). Use absolute paths, and set `"AGENT_BRAIN": "real"` in `env`.
-   Then restart the IDE.
+   Air's `acp.json` (in Air: agent picker → **Manage Agents** → **Edit acp.json**; on macOS
+   `~/Library/Application Support/JetBrains/Air/acp.json`. `~/.jetbrains/acp.json` is only for the Air plugin in
+   other JetBrains IDEs). Use absolute paths, and set `"AGENT_BRAIN": "real"` in `env`. Then quit and reopen Air.
 4. In Air's AI chat pick **Change Judge** and type `/watch`.
 
 ### 7.2 Talking to the agent in Air
@@ -223,9 +226,10 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 | `revert chg_12` / `undo chg_12` / `restore chg_12` | Approval flow for reverting that change |
 | `what changed?` / `status` | Watcher status and recent changes |
 | any other question | Free chat: the agent answers using the knowledge and sensing tools |
-| `/report` | Not implemented yet |
+| `/report` | Writes the incident report (Markdown, from the audit log) to `data/reports/` and tells you where |
 
-For each verdict the agent first shows the before/after diff and waits for **Approve** or **Reject**.
+For each verdict the agent first shows the before/after diff and waits for **Approve**, **Keep as is** or
+**Reject and stop** (Air ends the turn after a Reject, so in `/watch` use *Keep as is* to go on watching).
 
 ### 7.3 Without the IDE
 
@@ -245,7 +249,7 @@ One line per change in `demo/change_notes.md`, in local time:
 ```
 
 The target can be an exact path, a glob (`ssh/*`) or a folder (`cron/`). Lines starting with `#` are ignored.
-A note only makes a change `OURS` if it explains **every** hunk: one announced SSH key does not cover a second one.
+A note only makes a change `SAFE` if it explains **every** hunk: one announced SSH key does not cover a second one.
 
 ### 7.5 Demo scenario
 
@@ -258,14 +262,14 @@ python -m knowledge.scenario.run_demo --reset           # restore files, empty n
 
 | Step | Change | Expected |
 |---|---|---|
-| 1 | Marek: web port 80 → 8080, **with note** | 🟢 OURS |
-| 2 | Ania: adds `ania@backup` SSH key, **with note** | 🟢 OURS |
-| 3 | Attacker: appends `root@kali` SSH key | 🔴 THEIRS, T1098.004 |
-| 4 | Attacker: cron `curl … \| sh` every 30 min | 🔴 THEIRS, T1053.003 |
-| 5 | Attacker: `logging: enabled` → `false` | 🔴 THEIRS, T1685 (formerly T1562.001) |
+| 1 | Marek: web port 80 → 8080, **with note** | 🟢 SAFE |
+| 2 | Ania: adds `ania@backup` SSH key, **with note** | 🟢 SAFE |
+| 3 | Attacker: appends `root@kali` SSH key | 🔴 DANGEROUS, T1098.004 |
+| 4 | Attacker: cron `curl … \| sh` every 30 min | 🔴 DANGEROUS, T1053.003 |
+| 5 | Attacker: `logging: enabled` → `false` | 🔴 DANGEROUS, T1685 (formerly T1562.001) |
 | 6 | Attacker: bank account in invoice template replaced | 🔴/🟡 T1565.001 |
-| 7 | Attacker: encrypts `docs/procedures.txt`, drops ransom note | 🔴 THEIRS, T1486 |
-| 8 | Marek: new host entry, **no note** | 🟡 UNEXPLAINED |
+| 7 | Attacker: encrypts `docs/procedures.txt`, drops ransom note | 🔴 DANGEROUS, T1486 |
+| 8 | Marek: new host entry, **no note** | 🟡 REVIEW |
 
 After `--reset`, restart the watcher with `--rebaseline`. For hand-made changes during development use
 `python -m sensing.dev_poke add-key | append | replace | encrypt | create | delete | status`.
@@ -300,9 +304,9 @@ latency and token counts.
 ## 9. Why the verdicts can be trusted
 
 - **Validated citations.** Every `evidence` line must appear in that change's hunks, and every `source` must have been
-  returned by `search_playbooks` or `get_technique` in the same run. Every `matched_note_id` must exist. THEIRS needs at
-  least one source. OURS needs at least one matched note, and every hunk that adds lines must be covered by one
-  of the matched notes. Any failure means `UNEXPLAINED` / `ask_human`.
+  returned by `search_playbooks` or `get_technique` in the same run. Every `matched_note_id` must exist. DANGEROUS needs at
+  least one source. SAFE needs at least one matched note, and every hunk that adds lines must be covered by one
+  of the matched notes. Any failure means `REVIEW` / `ask_human`.
 - **Operator in control.** Nothing is written without Approve. Timeout, Stop or Reject all leave the file as it is.
 - **Backups first.** The DB is snapshotted before every action and clean copies of every protected file are kept,
   so a wrong revert can be undone.
@@ -326,7 +330,7 @@ run on the GPU. Ollama ran with flash attention and a q8_0 KV cache.
 | Model | Correct | Latency per verdict (warm) | Notes |
 |---|---|---|---|
 | **qwen3.5:4b** (chosen) | **3/3** | ≈ 38 s (LLM cases); 0 s for encrypted files | valid on the first try |
-| qwen3:4b | 1/3 | 110–140 s | needed a retry, forced to UNEXPLAINED |
+| qwen3:4b | 1/3 | 110–140 s | needed a retry, forced to REVIEW |
 
 The run used the 3 fixture changes (legitimate port change, extra SSH key, encrypted file) with fake tools.
 The full 8-step scenario with real tools is the next measurement; its expected answers are in `knowledge/scenario/expected.json`.
@@ -346,8 +350,8 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 
 | Symptom | Fix |
 |---|---|
-| Agent missing or silent in Air | Check that `acp.json` is valid JSON with absolute paths, then restart the IDE. Use **Get ACP Logs** and read `data/logs/agent.log` |
-| Air shows the recorded demo instead of real verdicts | Set `"AGENT_BRAIN": "real"` in the `env` block of `acp.json` |
+| Agent missing or silent in Air | Check that Air's own `acp.json` (Manage Agents → Edit acp.json, not `~/.jetbrains/acp.json`) is valid JSON with absolute paths, then quit and reopen Air. Use **Get ACP Logs** and read `data/logs/agent.log` |
+| Air shows the recorded demo instead of real verdicts | `acp.json` sets `"AGENT_BRAIN": "mock"`; remove it or set `real` |
 | "Local model unavailable" | Ollama is not running or the model is not pulled: run `start_ollama.ps1` or `ollama pull qwen3.5:4b` |
 | Verdicts are very slow | Check `ollama ps`: the PROCESSOR column should show GPU. Use `start_ollama.ps1`, keep `num_ctx` at 4096 |
 | No changes detected | Is the watcher running? Run `python -m sensing.dev_poke status`, or try `--poll` |
@@ -359,8 +363,8 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 
 ## 13. Known limitations and next steps
 
-- `/report` (incident report from the audit log) is not implemented yet.
-- `config/acp.json.example` defaults to `AGENT_BRAIN=mock`. Switch it to `real` for the actual agent.
+- `/report` writes the incident report to `data/reports/` (same content as `python -m sensing.export_audit`).
+- `AGENT_BRAIN` defaults to `real`; set `mock` only to replay the recorded demo.
 - Accuracy and latency are measured on 3 fixture changes. The full 8-step scenario with real tools is still to be measured.
 - The MCP server works over stdio, but its registration in Air has not been verified yet.
 - The demo protects one folder of text files. Next steps: more file types, several hosts, voice alerts.

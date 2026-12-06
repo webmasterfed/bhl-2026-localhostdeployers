@@ -1,0 +1,6 @@
+# Remove old temporary files
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+0 4 * * * app find /var/tmp/app -type f -mtime +7 -delete
+30 4 * * 1 app /usr/local/bin/rotate-reports.sh

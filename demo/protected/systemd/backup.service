@@ -1,0 +1,7 @@
+[Unit]
+Description=Nightly backup
+
+[Service]
+Type=oneshot
+User=backup
+ExecStart=/usr/local/bin/nightly-backup.sh

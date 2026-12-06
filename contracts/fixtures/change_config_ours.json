@@ -1,0 +1,59 @@
+{
+  "change_id": "chg_11",
+  "path": "app/config.yaml",
+  "kind": "modified",
+  "detected_at": "2026-12-05T15:05:10Z",
+  "old_sha256": "0c30d04304ba3982ac854ea3bbf06601cfdf82e2000fdcae0b316b890b853857",
+  "new_sha256": "873d38f87fb5ab30b85dc8bcaa4e1087690d13d181a01eee660896f9a93dfbd1",
+  "entropy_before": 4.64,
+  "entropy_after": 4.65,
+  "is_binary": false,
+  "looks_encrypted": false,
+  "backup_id": "bkp_1",
+  "hunks": [
+    {
+      "hunk_id": 1,
+      "header": "@@ -2,5 +2,5 @@",
+      "lines": [
+        {
+          "op": " ",
+          "new_line_no": 2,
+          "old_line_no": 2,
+          "text": "server:"
+        },
+        {
+          "op": " ",
+          "new_line_no": 3,
+          "old_line_no": 3,
+          "text": "  host: 0.0.0.0"
+        },
+        {
+          "op": "-",
+          "new_line_no": null,
+          "old_line_no": 4,
+          "text": "  port: 80"
+        },
+        {
+          "op": "+",
+          "new_line_no": 4,
+          "old_line_no": null,
+          "text": "  port: 8080"
+        },
+        {
+          "op": " ",
+          "new_line_no": 5,
+          "old_line_no": 5,
+          "text": "  workers: 4"
+        },
+        {
+          "op": " ",
+          "new_line_no": 6,
+          "old_line_no": 6,
+          "text": "  timeout_seconds: 30"
+        }
+      ]
+    }
+  ],
+  "diff_truncated": false,
+  "status": "pending"
+}

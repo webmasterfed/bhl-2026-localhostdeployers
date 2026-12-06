@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "source_file": "knowledge/data/runbooks/persistence-ssh-keys.md",
+      "section": "## 2. Response",
+      "technique_id": "T1098.004",
+      "title": "Account Manipulation: SSH Authorized Keys",
+      "snippet": "Remove unknown keys from authorized_keys, rotate credentials of the affected account, check other hosts for the same key.",
+      "score": 0.82
+    }
+  ]
+}

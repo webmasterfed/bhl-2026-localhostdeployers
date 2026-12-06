@@ -1,0 +1,77 @@
+{
+  "change_id": "chg_12",
+  "path": "ssh/authorized_keys",
+  "kind": "modified",
+  "detected_at": "2026-12-05T15:14:03Z",
+  "old_sha256": "ab12000000000000000000000000000000000000000000000000000000000000",
+  "new_sha256": "cd34111111111111111111111111111111111111111111111111111111111111",
+  "entropy_before": 4.31,
+  "entropy_after": 4.35,
+  "is_binary": false,
+  "looks_encrypted": false,
+  "backup_id": "bkp_7",
+  "hunks": [
+    {
+      "hunk_id": 1,
+      "header": "@@ -2,4 +2,5 @@",
+      "lines": [
+        {
+          "op": " ",
+          "new_line_no": 2,
+          "old_line_no": 2,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKdowsLbs2a5oOd1XQn+c/qx2Ih4nCETkKoTCShjihKr marek@workstation"
+        },
+        {
+          "op": " ",
+          "new_line_no": 3,
+          "old_line_no": 3,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOxKkvvNVJAmMJUcDVUd9Zx+5SetosRjwR6/MCJNrhdx ci@build-server"
+        },
+        {
+          "op": "+",
+          "new_line_no": 4,
+          "old_line_no": null,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEnmnVd/wef1R4jpM4HgCVto0V95mpIh0DpDu7XyrQAI ania@backup"
+        },
+        {
+          "op": " ",
+          "new_line_no": 5,
+          "old_line_no": 4,
+          "text": "# --- service accounts ---"
+        },
+        {
+          "op": " ",
+          "new_line_no": 6,
+          "old_line_no": 5,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVsGTqZcHBLf89sBUOMuY6UHKlRQXSdPllsX6Rlc2a4 backup@nas"
+        }
+      ]
+    },
+    {
+      "hunk_id": 2,
+      "header": "@@ -8,2 +9,3 @@",
+      "lines": [
+        {
+          "op": " ",
+          "new_line_no": 9,
+          "old_line_no": 8,
+          "text": "# last audit: 2026-11-20"
+        },
+        {
+          "op": " ",
+          "new_line_no": 10,
+          "old_line_no": 9,
+          "text": "# end of file"
+        },
+        {
+          "op": "+",
+          "new_line_no": 11,
+          "old_line_no": null,
+          "text": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDSk03vrVJUEHYF+AuT1O6xwmClOGU0o/UFig5cVrcdlLerc5Eq8vQiYp3Ahco4US6JwzZGvA+LEaLHk+NGY24KQVIG3v5aWNnMm6vELCslh23HQq3PLVb8sdFavaF+3ki35MGIWdXuRjINb3otehX06OcK0p7BZmRo5HGvneuhohh/kbP+fXX5k4IVABCE5QdVGF2zfib/A7cCdcTe+nZyrF8C/4vkksm3uxJomQSHNO3JeJpF/iOwu0+JnKsxFyZliPJ5x+wWhLuIdr2O7ILcDtp2JtPp9CFqhETd5XwkFwak/CPrIXB18z014GH5h8msf9ge6zkXrijOfjEmdWMl5x9CoiIOUdlPPaDe8c8XaFZbMD93xtKbt1I/3b+Z9Uwr9fd0GB0Hpj4+TU1PuU6dvd5wCyv3slYXLulIqNV2IeO76M+HzG4/YiQIxn+16Hx2Yc96lkNoUyOazjzwJ0NFUZmtUiFnjMRNxQMgxJjzlJF8IU6cMQUEtIHLQV2Le4s= root@kali"
+        }
+      ]
+    }
+  ],
+  "diff_truncated": false,
+  "status": "pending"
+}

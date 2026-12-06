@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aegis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Type scale (nothing below 14px): 14 small · 16 body · 20 emphasis · 28 numbers · 40 banner */
+:root{--bg:#0b1016;--panel:#121a23;--line:#1d2a36;--line2:#2c4a5e;--text:#d6e2ee;--dim:#8ea3b6;
+ --mint:#3ee6b0;--mintbg:#0f2a25;--red:#ff3b3b;--redtx:#ff5a5a;--redbg:#2b1216;--amber:#f5c04a;--amberbg:#2a2210;
+ --fs-s:14px;--fs-m:16px;--fs-l:20px;--fs-n:28px;--fs-xl:40px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+ font:var(--fs-m)/1.45 Consolas,"Cascadia Mono",Menlo,"DejaVu Sans Mono","Courier New",monospace}
+body{display:grid;grid-template-rows:auto auto 1fr;gap:12px;padding:14px 18px;max-height:100vh}
+#hero{border:1px solid var(--mint);border-radius:2px;padding:14px 24px;display:flex;align-items:center;gap:24px;background:var(--mintbg)}
+#hero .big{font-size:var(--fs-xl);font-weight:700;letter-spacing:.16em;color:var(--mint);white-space:nowrap}
+#hero .sub{font-size:var(--fs-l);flex:1;text-align:right;word-break:break-all}
+#hero.red{background:var(--redbg);border-color:var(--red)}#hero.red .big{color:var(--redtx);animation:pulse 2.8s ease-in-out infinite}
+#hero.amber{background:var(--amberbg);border-color:var(--amber)}#hero.amber .big{color:var(--amber)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){#hero.red .big{animation:none}}
+#bar{display:flex;align-items:center;gap:28px;flex-wrap:wrap;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:8px 16px}
+#bar .k{color:var(--dim);font-size:var(--fs-s)}#bar .k b{font-size:var(--fs-n);margin-right:8px;color:var(--text);font-weight:700;vertical-align:-3px}
+#bar .sp{flex:1}
+#bar .w.ok{color:var(--mint)}#bar .w.bad{color:var(--redtx);font-weight:700}
+.badge,.btn{border:1px solid var(--line2);border-radius:2px;padding:3px 12px;font:inherit;font-size:var(--fs-s);color:var(--mint);background:transparent}
+.btn{color:var(--text);cursor:pointer}.btn:hover{background:#182430}
+main{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;min-height:0}
+.left{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:0}
+.left>section:first-child{max-height:56vh}
+section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
+.head{display:flex;align-items:center;gap:16px;margin-bottom:8px;flex-wrap:wrap}
+h2{margin:0;font-size:var(--fs-m);color:var(--text);font-weight:700;letter-spacing:.06em}
+.scroll{overflow:auto;min-height:0;flex:1}
+/* status key */
+.key{display:flex;gap:16px;flex-wrap:wrap;margin-left:auto;font-size:var(--fs-s);color:var(--dim)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:2px;border:2px solid var(--line2);display:inline-block}
+.sw.DANGEROUS{background:var(--redbg);border-color:var(--red)}.sw.REVIEW{border-color:var(--amber)}.sw.SAFE{border-color:var(--mint)}
+.sw.JUDGING{border-color:var(--amber);border-style:dashed}
+/* file map: every file is a cell, grouped into regions */
+#map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-content:start}
+.grp{border:1px solid var(--line);border-radius:2px;padding:8px;background:#0f161e}
+.grp.DANGEROUS{border-color:var(--red)}.grp.REVIEW{border-color:var(--amber)}
+.grp h3{margin:0 0 6px;font-size:var(--fs-s);font-weight:700;color:var(--dim);letter-spacing:.04em;display:flex;gap:8px}
+.grp h3 .st{margin-left:auto}
+.files{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cell{border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:2px;padding:3px 7px;font-size:var(--fs-s);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;background:var(--panel)}
+.cell:hover,.cell.sel{background:#1c2a38;border-color:var(--line2)}
+.cell.DANGEROUS{border-left-color:var(--red);background:var(--redbg);color:var(--redtx);font-weight:700}
+.cell.REVIEW{border-left-color:var(--amber);color:var(--amber)}.cell.SAFE{border-left-color:var(--mint)}
+.cell.JUDGING{border-left-style:dashed;border-left-color:var(--amber)}
+/* timeline */
+.row{display:grid;grid-template-columns:84px 1fr;gap:2px 12px;padding:9px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--line2);cursor:pointer}
+.row:hover,.row.sel{background:#182430}
+.row.SAFE{border-left-color:var(--mint)}.row.REVIEW{border-left-color:var(--amber)}.row.DANGEROUS{border-left-color:var(--red)}.row.JUDGING{border-left-color:var(--amber)}
+.row .t{color:var(--dim);font-size:var(--fs-s);grid-row:1/3}
+.row .h{word-break:break-all;font-size:var(--fs-m)}.row .m{color:var(--dim);font-size:var(--fs-s)}
+.SAFE-c{color:var(--mint)}.REVIEW-c{color:var(--amber)}.DANGEROUS-c{color:var(--redtx)}.JUDGING-c{color:var(--amber)}
+.empty{color:var(--dim);text-align:center;padding:28px 10px;font-size:var(--fs-l)}
+.detail p{margin:5px 0}.detail h4{margin:12px 0 3px;font-size:var(--fs-s);color:var(--dim);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.detail pre{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:6px 8px;margin:4px 0;word-break:break-all;white-space:pre-wrap;font:inherit;font-size:var(--fs-s)}
+.detail .title{font-size:var(--fs-l);font-weight:700}
+/* audit log: overlay drawer, never resizes the page */
+#drawer{position:fixed;left:18px;right:18px;bottom:14px;max-height:38vh;background:var(--panel);border:1px solid var(--line2);border-radius:2px;padding:12px 14px;display:none;flex-direction:column;z-index:5}
+#drawer.open{display:flex}
+#audit div{font-size:var(--fs-s);padding:4px 0;border-bottom:1px solid var(--line);word-break:break-all}#audit i{color:var(--dim);font-style:normal}
+</style>
+</head>
+<body>
+<div id="hero"><div class="big" id="h_big">…</div><div class="sub" id="h_sub"></div></div>
+<div id="bar">
+  <span class="k"><b id="c_files">–</b>files protected</span>
+  <span class="k"><b id="c_today">–</b>changes today</span>
+  <span class="k"><b id="c_danger" class="DANGEROUS-c">–</b>dangerous blocked</span>
+  <span class="k"><b id="c_avg">–</b>avg time to verdict</span>
+  <span class="sp"></span>
+  <span class="w" id="watcher">watcher …</span>
+  <span id="model" class="k"></span>
+  <span class="badge">OFFLINE</span>
+  <button class="btn" id="auditbtn" type="button">Audit log</button>
+</div>
+<main>
+  <div class="left">
+    <section>
+      <div class="head"><h2>File map</h2>
+        <div class="key">
+          <span><i class="sw"></i>unchanged</span><span><i class="sw SAFE"></i>safe</span><span><i class="sw REVIEW"></i>needs review</span>
+          <span><i class="sw JUDGING"></i>being analysed</span><span><i class="sw DANGEROUS"></i>dangerous</span>
+        </div></div>
+      <div class="scroll"><div id="map"></div></div>
+    </section>
+    <section><div class="head"><h2>Details</h2></div><div class="scroll detail" id="detail"></div></section>
+  </div>
+  <section><div class="head"><h2>Timeline</h2></div><div class="scroll" id="timeline"></div></section>
+</main>
+<div id="drawer"><div class="head"><h2>Audit log</h2><span class="k" style="color:var(--dim);font-size:var(--fs-s)">last 20 events, routine backups hidden</span>
+  <button class="btn" id="auditclose" type="button" style="margin-left:auto">Close</button></div><div class="scroll" id="audit"></div></div>
+<script>
+"use strict";
+const WINDOW_MS=10*60*1000;
+const LABEL={SAFE:"✓ SAFE",REVIEW:"? REVIEW",DANGEROUS:"▲ DANGEROUS",JUDGING:"… ANALYSING"};
+const WHAT={"T1098.004":"unknown SSH key","T1053.003":"scheduled job added","T1562.001":"logging disabled","T1685":"logging disabled",
+ "T1565.001":"data tampering","T1486":"files encrypted","T1557":"weakened TLS","T1556":"authentication weakened","T1098":"account change"};
+const ACTION={reverted:"Reverted · change removed",restored:"Restored from backup",accepted:"Accepted as new baseline",
+ kept:"Kept as is by operator",pending:"Awaiting operator approval in Air",judging:"Analysing…"};
+const RESOLVED=["reverted","restored","accepted"];  // accepted = the operator explicitly approved it
+const GROUPS=[["Remote access",["ssh"]],["Scheduled tasks",["cron","systemd"]],["App config",["app","web"]],
+ ["Network",["system","network"]],["Finance",["finance"]],["Documents",["docs"]]];
+const RANK={DANGEROUS:4,REVIEW:3,JUDGING:2,SAFE:1};
+let state=null, selected=null;
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function hhmmss(ts){const d=new Date(ts);return isNaN(d)?"":d.toLocaleTimeString([], {hour12:false})}
+function what(it){if(it.verdict==="SAFE")return "routine change";const t=(it.detail.technique||[]).find(x=>WHAT[x]);
+  if(t)return WHAT[t];const r=(it.detail.reason||"").split(/(?<=[.!?])\s/)[0];return r.length>56?r.slice(0,55)+"…":r}
+function headline(it){
+  if(!it.verdict)return "Analysing "+it.path.split("/").pop();
+  return it.verdict[0]+it.verdict.slice(1).toLowerCase()+" · "+what(it)+" · "+it.decided_by;
+}
+function latestStatus(f){if(f.action==="reverted"||f.action==="restored")return "SAFE";return f.verdict||(f.action==="judging"?"JUDGING":null)}
+
+function banner(s){
+  // A DANGEROUS change stays a live threat until it is reverted/restored (or explicitly accepted),
+  // however old it is: kept / rejected / pending / awaiting approval all count as unresolved.
+  const now=Date.parse(s.now)||Date.now(), recent=it=>now-Date.parse(it.detected_at)<=WINDOW_MS;
+  const unresolved=it=>!RESOLVED.includes(it.action);
+  const danger=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&unresolved(it));
+  const review=s.timeline.filter(it=>it.verdict==="REVIEW"&&unresolved(it)&&recent(it));
+  const recovered=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&!unresolved(it)&&recent(it));
+  const hero=$("hero"), big=$("h_big"), sub=$("h_sub");
+  const fileSub=it=>it.path+" · "+((it.detail.technique||[])[0]||what(it));
+  if(danger.length){hero.className="red";big.textContent="THREAT ACTIVE";
+    sub.textContent=fileSub(danger[0])+(danger.length>1?"  (+"+(danger.length-1)+" more)":"")}
+  else if(review.length){hero.className="amber";big.textContent="REVIEW NEEDED";sub.textContent=fileSub(review[0])}
+  else if(recovered.length){hero.className="";big.textContent="RECOVERED";sub.textContent=recovered[0].path+" · "+recovered[0].action}
+  else{hero.className="";big.textContent="SYSTEM SECURE";sub.textContent=s.counters.watched_files+" files · offline · "+s.model}
+}
+
+function groupsOf(s){
+  const out=GROUPS.map(([label,dirs])=>({label,dirs,files:[]})), other={label:"Other",dirs:[],files:[]};
+  for(const f of s.files){const top=f.path.split("/")[0];(out.find(x=>x.dirs.includes(top))||other).files.push(f)}
+  if(other.files.length)out.push(other);
+  for(const g of out){g.status=null;
+    for(const f of g.files){const st=latestStatus(f);if(st&&(RANK[st]||0)>(RANK[g.status]||0))g.status=st}}
+  return out.filter(g=>g.files.length);
+}
+
+function drawMap(s){
+  const m=$("map"); m.replaceChildren();
+  for(const g of groupsOf(s)){
+    const box=el("div","grp "+(g.status||""));
+    const h=el("h3",""); h.append(el("span","",g.label+" · "+g.files.length));
+    if(g.status&&g.status!=="SAFE")h.append(el("span","st "+g.status+"-c",LABEL[g.status]));
+    box.append(h);
+    const wrap=el("div","files");
+    for(const f of [...g.files].sort((a,b)=>(RANK[latestStatus(b)]||0)-(RANK[latestStatus(a)]||0)||a.path.localeCompare(b.path))){
+      const st=latestStatus(f), c=el("div","cell "+(st||"")+(selected===(f.change_id||"file:"+f.path)?" sel":""),f.path.split("/").pop());
+      c.title=f.path+(st?" — "+LABEL[st]:" — unchanged");
+      c.onclick=()=>{selected=f.change_id||"file:"+f.path;render()};
+      wrap.append(c);
+    }
+    box.append(wrap); m.append(box);
+  }
+}
+
+function renderDetail(s){
+  const d=$("detail"); d.replaceChildren();
+  const it=s.timeline.find(x=>x.change_id===selected);
+  if(!it){
+    if(selected&&selected.startsWith("file:")){
+      d.append(el("p","title",selected.slice(5)),el("p","","No changes since the baseline was taken."));return}
+    const t=s.timeline[0];
+    d.append(el("p","empty",t?"Select a file or a timeline row to see why it was judged this way.":"Select a file to see its status. Nothing has changed yet."));return}
+  const x=it.detail, key=it.verdict||"JUDGING";
+  const h=el("p","title"); h.append(el("span",key+"-c",LABEL[key]||key),document.createTextNode("  "+it.path)); d.append(h);
+  d.append(el("p","",it.decided_by+" · "+(ACTION[it.action]||it.action)+(x.confidence?" · "+x.confidence+" confidence":"")));
+  d.append(el("h4","","Reason"),el("p","",x.reason||"—"));
+  d.append(el("h4","","Technique"),el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
+  d.append(el("h4","","Evidence"));
+  if(x.evidence&&x.evidence.length)d.append(el("pre","",x.evidence.map(e=>"hunk "+e.hunk_id+": "+e.text).join("\n")));else d.append(el("p","","—"));
+  d.append(el("h4","","Sources"));
+  if(x.sources&&x.sources.length)for(const so of x.sources)d.append(el("p","",so.source_file+" § "+String(so.section||"").replace(/^#+\s*/,"")));else d.append(el("p","","—"));
+}
+
+function render(){
+  const s=state; if(!s)return;
+  const w=$("watcher"); w.textContent=s.watcher_alive?"● watcher alive":"○ watcher DEAD"; w.className="w "+(s.watcher_alive?"ok":"bad");
+  $("model").textContent=s.model;
+  const c=s.counters;
+  $("c_files").textContent=c.watched_files; $("c_today").textContent=c.changes_today;
+  $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds+" s";
+  banner(s); drawMap(s);
+
+  const tl=$("timeline"); tl.replaceChildren();
+  if(!s.timeline.length)tl.append(el("div","empty","All quiet — watching "+c.watched_files+" files"));
+  for(const it of s.timeline){
+    const r=el("div","row "+(it.verdict||"JUDGING")+(it.change_id===selected?" sel":""));
+    r.append(el("div","t",hhmmss(it.detected_at)),el("div","h "+(it.verdict||"JUDGING")+"-c",headline(it)),
+             el("div","m",it.path.split("/").pop()+" — "+(ACTION[it.action]||it.action)));
+    r.onclick=()=>{selected=it.change_id;render()};
+    tl.append(r);
+  }
+  renderDetail(s);
+
+  const a=$("audit"); a.replaceChildren();
+  for(const r of s.audit){
+    if(r.action==="backup_created"&&/reason=periodic/.test(r.summary))continue;
+    const row=el("div");row.append(el("i","",hhmmss(r.ts)+" "),document.createTextNode(r.actor+" · "+r.action+" "+r.summary));a.append(row);
+  }
+}
+
+$("auditbtn").onclick=()=>$("drawer").classList.toggle("open");
+$("auditclose").onclick=()=>$("drawer").classList.remove("open");
+async function poll(){
+  try{const r=await fetch("/api/state",{cache:"no-store"}); state=await r.json(); render();}
+  catch(e){const w=$("watcher"); w.textContent="dashboard lost the server"; w.className="w bad";}
+}
+poll(); setInterval(poll,2000);
+</script>
+</body>
+</html>

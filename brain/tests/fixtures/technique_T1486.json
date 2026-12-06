@@ -1,0 +1,11 @@
+{
+  "technique_id": "T1486",
+  "name": "Data Encrypted for Impact",
+  "description": "Adversaries may encrypt data on target systems to interrupt availability and demand payment.",
+  "mitigations": [
+    "Keep offline backups",
+    "Restore from backup after isolating the host"
+  ],
+  "source_file": "knowledge/data/runbooks/ransomware.md",
+  "section": "## 2. Response"
+}

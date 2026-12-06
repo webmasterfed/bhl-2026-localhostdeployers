@@ -1,0 +1,12 @@
+# Client defaults for service accounts on web-01
+Host *
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
+    StrictHostKeyChecking yes
+    HashKnownHosts yes
+    IdentitiesOnly yes
+
+Host bastion
+    HostName bastion.internal.example
+    User deploy
+    Port 22

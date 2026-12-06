@@ -1,0 +1,6 @@
+# Nightly backup job
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+15 2 * * * backup /usr/local/bin/nightly-backup.sh >> /var/log/backup.log 2>&1
+45 2 * * 0 backup /usr/local/bin/verify-backup.sh >> /var/log/backup.log 2>&1

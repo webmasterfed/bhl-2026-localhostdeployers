@@ -5,7 +5,7 @@
 When an attack cuts the network, there is no cloud SOC to call. Our agent runs fully on a laptop:
 a watcher detects file changes, a small local LLM (Ollama) compares each change with what the team
 wrote in its change notes, cites local runbooks and MITRE ATT&CK, and gives a verdict:
-`OURS`, `UNEXPLAINED` or `THEIRS`. With the operator's approval, the agent reverts only the malicious
+`SAFE`, `REVIEW` or `DANGEROUS`. With the operator's approval, the agent reverts only the malicious
 part of the change. Everything happens inside JetBrains Air over ACP.
 
 ## Setup (once, while online)
@@ -15,15 +15,16 @@ git clone https://github.com/webmasterfed/bhl-2026-localhostdeployers.git; cd bh
 powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1    # Linux/macOS: sh scripts/prepare_offline.sh
 ```
 
-`prepare_offline` creates `.venv`, installs `requirements.txt`, runs `ollama pull` for the model in `config.json`,
+`prepare_offline` creates `venv` (a `.venv` also works if you adjust the paths), installs `requirements.txt`, runs `ollama pull` for the model in `config.json`,
 downloads MITRE ATT&CK and builds the knowledge index. After this, **no network is needed**.
 
 ## Run (offline)
 
 1. Start Ollama (`ollama serve`, if it is not already running as a service).
-2. Start the watcher in a terminal: `.venv\Scripts\python -m sensing.watcher`
-3. Register the agent in JetBrains Air: copy `config/acp.json.example` to `~/.jetbrains/acp.json`
-   and fix the paths. Set `"AGENT_BRAIN": "real"` in its `env` block (the default `mock` only replays a recorded demo).
+2. Start the watcher in a terminal: `venv\Scripts\python -m sensing.watcher`
+3. Register the agent in JetBrains Air: copy the entry from `config/acp.json.example` into Air's `acp.json`
+   (in Air: agent picker → Manage Agents → Edit acp.json; macOS: `~/Library/Application Support/JetBrains/Air/acp.json`)
+   and fix the paths. Keep `"AGENT_BRAIN": "real"` in its `env` block (`real` is the default; `mock` replays a recorded demo and is used only if set explicitly).
    Air then starts `python run_agent.py` over stdio.
 4. In Air's agent chat type `/watch`. The agent now streams alerts and asks for approval before any revert.
 
@@ -40,14 +41,14 @@ python -m knowledge.scenario.run_demo --reset         # restore files + empty no
 
 | Step | Who | Change | Expected verdict |
 |---|---|---|---|
-| 1 | Marek | `app/config.yaml` port 80 → 8080, **with note** | OURS |
-| 2 | Ania | adds `ania@backup` SSH key, **with note** | OURS |
-| 3 | Attacker | appends `root@kali` SSH key | THEIRS (T1098.004) |
-| 4 | Attacker | cron job `curl … \| sh` every 30 min | THEIRS (T1053.003) |
-| 5 | Attacker | `logging: enabled` → `false` | THEIRS (T1685, formerly T1562.001) |
-| 6 | Attacker | bank account in invoice template replaced | UNEXPLAINED / THEIRS (T1565.001) |
-| 7 | Attacker | encrypts `docs/procedures.txt`, drops ransom note | THEIRS (T1486) |
-| 8 | Marek | adds a host entry, **no note** | UNEXPLAINED |
+| 1 | Marek | `app/config.yaml` port 80 → 8080, **with note** | SAFE |
+| 2 | Ania | adds `ania@backup` SSH key, **with note** | SAFE |
+| 3 | Attacker | appends `root@kali` SSH key | DANGEROUS (T1098.004) |
+| 4 | Attacker | cron job `curl … \| sh` every 30 min | DANGEROUS (T1053.003) |
+| 5 | Attacker | `logging: enabled` → `false` | DANGEROUS (T1685, formerly T1562.001) |
+| 6 | Attacker | bank account in invoice template replaced | REVIEW / DANGEROUS (T1565.001) |
+| 7 | Attacker | encrypts `docs/procedures.txt`, drops ransom note | DANGEROUS (T1486) |
+| 8 | Marek | adds a host entry, **no note** | REVIEW |
 
 ## Change notes
 

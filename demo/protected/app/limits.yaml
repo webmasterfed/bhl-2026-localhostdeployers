@@ -1,0 +1,6 @@
+# Rate limits
+rate_limits:
+  login_per_minute: 10
+  api_per_minute: 120
+  search_per_minute: 30
+  upload_mb_per_hour: 200

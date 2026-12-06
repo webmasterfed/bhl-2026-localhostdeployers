@@ -1,0 +1,65 @@
+{
+  "change_id": "chg_12",
+  "path": "ssh/authorized_keys",
+  "kind": "modified",
+  "detected_at": "2026-12-05T15:14:03Z",
+  "old_sha256": "12b7fef875be7e0a503e6a03fa53a37c896cbbf06877ba0a65297edb5151d03b",
+  "new_sha256": "aea70c4de1394fccba41e121ce08d8f1208cefea1ed0e0eb7aebb363c6b69dc6",
+  "entropy_before": 5.43,
+  "entropy_after": 5.94,
+  "is_binary": false,
+  "looks_encrypted": false,
+  "backup_id": "bkp_2",
+  "hunks": [
+    {
+      "hunk_id": 1,
+      "header": "@@ -4,3 +4,4 @@",
+      "lines": [
+        {
+          "op": " ",
+          "new_line_no": 4,
+          "old_line_no": 4,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIu5v/yCRjPDeXcRIX5ufoVQZpRNZc/Z5tQDsc+Id7ios= ops@jumphost"
+        },
+        {
+          "op": " ",
+          "new_line_no": 5,
+          "old_line_no": 5,
+          "text": "# --- backup users ---"
+        },
+        {
+          "op": "+",
+          "new_line_no": 6,
+          "old_line_no": null,
+          "text": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIU6hyjbegxpVJ4JKQmHjhkfPt7tl06sZXkfFnvCsZs2o= ania@backup"
+        },
+        {
+          "op": " ",
+          "new_line_no": 7,
+          "old_line_no": 6,
+          "text": "# --- end of managed keys ---"
+        }
+      ]
+    },
+    {
+      "hunk_id": 2,
+      "header": "@@ -6,1 +7,2 @@",
+      "lines": [
+        {
+          "op": " ",
+          "new_line_no": 7,
+          "old_line_no": 6,
+          "text": "# --- end of managed keys ---"
+        },
+        {
+          "op": "+",
+          "new_line_no": 8,
+          "old_line_no": null,
+          "text": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQbSZaFS/BkGTVwmqDLIkmQ6rUv1JWVzG6fDw7sp4sSLTqAlgMI9g/hK+SpUojMP5Jswm0Sy+SnlE8LUp/0Hew1ZwHNRBq+Sd464/PjIZtWyZkZtflwX4BaI+wDd…Sr3lKVevpFdiBrzRj83U82dgizuexRkEvLvBJ9XvF+XD1FYw+N root@kali"
+        }
+      ]
+    }
+  ],
+  "diff_truncated": false,
+  "status": "pending"
+}

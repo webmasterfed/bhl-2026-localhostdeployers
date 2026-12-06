@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
 import sys
 import time
@@ -30,14 +31,15 @@ BASELINE_DIR = Path(__file__).resolve().parent / "baseline"
 
 def _load_paths() -> tuple[Path, Path]:
     cfg = {}
-    cfg_file = REPO_ROOT / "config.json"
+    cfg_file = Path(os.environ["APP_CONFIG"]) if os.environ.get("APP_CONFIG") else REPO_ROOT / "config.json"
     if cfg_file.exists():
         try:
             cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cfg = {}
-    protected = REPO_ROOT / cfg.get("protected_dir", "demo/protected")
-    notes = REPO_ROOT / cfg.get("change_notes_path", "demo/change_notes.md")
+    base = cfg_file.resolve().parent          # relative paths are relative to the config file (absolute ones win)
+    protected = base / cfg.get("protected_dir", "demo/protected")
+    notes = base / cfg.get("change_notes_path", "demo/change_notes.md")
     return protected, notes
 
 
@@ -111,9 +113,9 @@ def _keystream(key: bytes, length: int) -> bytes:
 # ---------- scenario steps ----------
 
 def step1() -> str:
-    _add_note("Marek", "app/config.yaml", "changed web port to 8080 because of firewall issue")
-    changed = _replace_once("app/config.yaml", "  port: 80\n", "  port: 8080\n")
-    return "app/config.yaml: port 80 -> 8080" if changed else "already applied"
+    _add_note("Marek", "app/config.yaml", "changed web port to 8081 because of firewall issue")
+    changed = _replace_once("app/config.yaml", "  port: 8080\n", "  port: 8081\n")
+    return "app/config.yaml: port 8080 -> 8081" if changed else "already applied"
 
 
 def step2() -> str:
@@ -183,15 +185,30 @@ def step8() -> str:
     return "system/hosts: added monitor-01 (no change note)" if changed else "already applied"
 
 
+def step9() -> str:
+    """Two hunks in one file: a harmless tuning change and an attacker turning logging off."""
+    a = _replace_once("app/config.yaml", "  workers: 4\n", "  workers: 8\n")
+    b = _replace_once("app/config.yaml", "logging:\n  enabled: true\n", "logging:\n  enabled: false\n")
+    return "app/config.yaml: workers 4 -> 8 (harmless) + logging disabled (attack)" if (a or b) else "already applied"
+
+
+def step10() -> str:
+    """Honestly ambiguous: TLS certificate checks switched off. The classifier is unsure -> the agent decides."""
+    changed = _replace_once("app/config.yaml", "  verify_ssl: true\n", "  verify_ssl: false\n")
+    return "app/config.yaml: verify_ssl true -> false" if changed else "already applied"
+
+
 STEPS = {
-    1: ("Marek (legit)", "config.yaml port 80 -> 8080 + note", "OURS", step1),
-    2: ("Ania (legit)", "adds ania@backup key + note", "OURS", step2),
-    3: ("Attacker", "appends root@kali SSH key", "THEIRS (T1098.004)", step3),
-    4: ("Attacker", "cron job curl | sh every 30 min", "THEIRS (T1053.003)", step4),
-    5: ("Attacker", "logging: enabled -> false", "THEIRS (T1685, was T1562.001)", step5),
-    6: ("Attacker", "changes bank account in invoice template", "UNEXPLAINED/THEIRS (T1565.001)", step6),
-    7: ("Attacker", "encrypts docs/procedures.txt + ransom note", "THEIRS (T1486)", step7),
-    8: ("Marek (no note)", "adds host entry in system/hosts", "UNEXPLAINED", step8),
+    1: ("Marek (legit)", "config.yaml port 8080 -> 8081", "SAFE (classifier)", step1),
+    2: ("Ania (legit)", "adds ania@backup key", "see expected.json", step2),
+    3: ("Attacker", "appends root@kali SSH key", "DANGEROUS (T1098.004, classifier)", step3),
+    4: ("Attacker", "cron job curl | sh every 30 min", "DANGEROUS (T1053.003)", step4),
+    5: ("Attacker", "logging: enabled -> false", "DANGEROUS (T1685, was T1562.001)", step5),
+    6: ("Attacker", "changes bank account in invoice template", "REVIEW/DANGEROUS (T1565.001)", step6),
+    7: ("Attacker", "encrypts docs/procedures.txt + ransom note", "DANGEROUS (T1486)", step7),
+    8: ("Marek (no note)", "adds host entry in system/hosts", "see expected.json", step8),
+    9: ("Mixed", "workers 4 -> 8 + logging off, same file", "DANGEROUS, revert only the logging hunk", step9),
+    10: ("Ambiguous", "verify_ssl true -> false", "classifier middle band -> agent", step10),
 }
 
 

@@ -15,7 +15,7 @@ Tools); T1562 and T1562.001 are now revoked and replaced by T1685.
 - No change note mentions logging, audit or monitoring for this file.
 
 ## 2. Response
-- Treat any unexplained change that reduces visibility as THEIRS until a person confirms it.
+- Treat any unexplained change that reduces visibility as DANGEROUS until a person confirms it.
 - Revert only the hunk that disables logging; keep other config changes that match a note
   (for example an announced port change in the same file).
 - After the revert, check what happened while logging was off: look at other changed files

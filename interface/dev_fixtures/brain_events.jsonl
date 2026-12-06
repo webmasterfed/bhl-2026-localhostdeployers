@@ -1,0 +1,35 @@
+{"type": "text", "text": "Watch mode started. Polling for pending changes every 2 s.\n"}
+{"type": "text", "text": "New change detected: chg_12 (ssh/authorized_keys). Investigating.\n"}
+{"type": "tool_start", "id": "t1", "tool": "get_change", "title": "Reading change chg_12", "kind": "read"}
+{"type": "tool_end", "id": "t1", "status": "completed", "summary": "2 hunks, 2 lines added"}
+{"type": "tool_start", "id": "t2", "tool": "get_change_notes", "title": "Checking change notes for ssh/authorized_keys", "kind": "read"}
+{"type": "tool_end", "id": "t2", "status": "completed", "summary": "1 note: Ania added backup user key"}
+{"type": "tool_start", "id": "t3", "tool": "search_playbooks", "title": "Searching playbooks: unknown SSH key added", "kind": "search"}
+{"type": "tool_end", "id": "t3", "status": "completed", "summary": "3 results, top: T1098.004 SSH Authorized Keys"}
+{"type": "tool_start", "id": "t4", "tool": "submit_verdict", "title": "Submitting verdict for chg_12", "kind": "other"}
+{"type": "tool_end", "id": "t4", "status": "completed", "summary": "verdict vrd_5 saved: DANGEROUS (high)"}
+{"type": "verdict", "verdict": {"verdict_id": "vrd_5", "change_id": "chg_12", "verdict": "DANGEROUS", "confidence": "high", "reason": "The added key 'root@kali' matches SSH authorized-keys persistence (T1098.004): an unknown key gives permanent remote access. Revert hunk 2.", "evidence": [{"hunk_id": 2, "text": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDSk03vrVJUEHYF+AuT1O6xwmClOGU0o/UFig5cVrcdlLerc5Eq8vQiYp3Ahco4US6JwzZGvA+LEaLHk+NGY24KQVIG3v5aWNnMm6vELCslh23HQq3PLVb8sdFavaF+3ki35MGIWdXuRjINb3otehX06OcK0p7BZmRo5HGvneuhohh/kbP+fXX5k4IVABCE5QdVGF2zfib/A7cCdcTe+nZyrF8C/4vkksm3uxJomQSHNO3JeJpF/iOwu0+JnKsxFyZliPJ5x+wWhLuIdr2O7ILcDtp2JtPp9CFqhETd5XwkFwak/CPrIXB18z014GH5h8msf9ge6zkXrijOfjEmdWMl5x9CoiIOUdlPPaDe8c8XaFZbMD93xtKbt1I/3b+Z9Uwr9fd0GB0Hpj4+TU1PuU6dvd5wCyv3slYXLulIqNV2IeO76M+HzG4/YiQIxn+16Hx2Yc96lkNoUyOazjzwJ0NFUZmtUiFnjMRNxQMgxJjzlJF8IU6cMQUEtIHLQV2Le4s= root@kali"}], "sources": [{"source_file": "knowledge/data/runbooks/persistence-ssh-keys.md", "section": "## 2. Response", "technique_id": "T1098.004"}], "recommended_action": {"type": "revert_hunks", "hunk_ids": [2]}, "decided_by": "classifier", "classifier_score": 0.9997, "created_at": "2026-12-05T15:14:20Z"}}
+{"type": "alert", "level": "red", "title": "DANGEROUS: ssh/authorized_keys", "verdict_id": "vrd_5"}
+{"type": "text", "text": "Reverted 1 hunk in ssh/authorized_keys.\n"}
+{"type": "text", "text": "New change detected: chg_13 (app/config.yaml). Investigating.\n"}
+{"type": "tool_start", "id": "t5", "tool": "get_change", "title": "Reading change chg_13", "kind": "read"}
+{"type": "tool_end", "id": "t5", "status": "completed", "summary": "1 hunk, 1 line changed"}
+{"type": "tool_start", "id": "t6", "tool": "get_change_notes", "title": "Checking change notes for app/config.yaml", "kind": "read"}
+{"type": "tool_end", "id": "t6", "status": "completed", "summary": "1 note: Marek changed web port to 8080"}
+{"type": "tool_start", "id": "t7", "tool": "submit_verdict", "title": "Submitting verdict for chg_13", "kind": "other"}
+{"type": "tool_end", "id": "t7", "status": "completed", "summary": "verdict vrd_6 saved: SAFE (high)"}
+{"type": "verdict", "verdict": {"verdict_id": "vrd_6", "change_id": "chg_13", "verdict": "SAFE", "confidence": "high", "reason": "The web port in app/config.yaml was changed to 8080, a routine setting change with nothing attack-like in it.", "evidence": [{"hunk_id": 1, "text": "  port: 8080"}], "sources": [], "recommended_action": {"type": "accept"}, "decided_by": "classifier", "classifier_score": 0.01, "created_at": "2026-12-05T15:16:42Z"}}
+{"type": "alert", "level": "green", "title": "SAFE: app/config.yaml", "verdict_id": "vrd_6"}
+{"type": "text", "text": "Accepted chg_13: change matches note_1.\n"}
+{"type": "text", "text": "New change detected: chg_14 (app/logging.yaml). Investigating.\n"}
+{"type": "tool_start", "id": "t8", "tool": "get_change", "title": "Reading change chg_14", "kind": "read"}
+{"type": "tool_end", "id": "t8", "status": "completed", "summary": "1 hunk, 1 line changed"}
+{"type": "tool_start", "id": "t9", "tool": "get_change_notes", "title": "Checking change notes for app/logging.yaml", "kind": "read"}
+{"type": "tool_end", "id": "t9", "status": "completed", "summary": "no matching notes"}
+{"type": "tool_start", "id": "t10", "tool": "search_playbooks", "title": "Searching playbooks: logging level changed", "kind": "search"}
+{"type": "tool_end", "id": "t10", "status": "completed", "summary": "no relevant results"}
+{"type": "tool_start", "id": "t11", "tool": "submit_verdict", "title": "Submitting verdict for chg_14", "kind": "other"}
+{"type": "tool_end", "id": "t11", "status": "completed", "summary": "verdict vrd_7 saved: REVIEW (medium)"}
+{"type": "verdict", "verdict": {"verdict_id": "vrd_7", "change_id": "chg_14", "verdict": "REVIEW", "confidence": "medium", "reason": "Log level in app/logging.yaml was raised from INFO to DEBUG. The classifier was unsure and no playbook matches, but the change looks benign. A human should confirm.", "evidence": [{"hunk_id": 1, "text": "  level: DEBUG"}], "sources": [], "recommended_action": {"type": "ask_human"}, "decided_by": "agent", "classifier_score": 0.42, "tool_calls": 2, "created_at": "2026-12-05T15:19:05Z"}}
+{"type": "alert", "level": "yellow", "title": "REVIEW: app/logging.yaml", "verdict_id": "vrd_7"}
+{"type": "text", "text": "No note explains this change. Asking the operator to review chg_14.\n"}

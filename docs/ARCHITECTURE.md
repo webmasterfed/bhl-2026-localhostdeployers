@@ -49,14 +49,14 @@ Local data (offline):
    - `get_change`: the diff hunks
    - `get_change_notes(path=…)`: did someone from the team announce this change?
    - `search_playbooks(query)` / `get_technique(id)`: what do our runbooks and MITRE say?
-3. **Judge.** The LLM calls `submit_verdict` with a verdict (`OURS` / `UNEXPLAINED` / `THEIRS`), evidence lines,
+3. **Judge.** The LLM calls `submit_verdict` with a verdict (`SAFE` / `REVIEW` / `DANGEROUS`), evidence lines,
    matched note ids, sources and a recommended action.
 4. **Validate (anti-hallucination).** Code checks the verdict before saving it:
    - every evidence line must appear verbatim in the hunks,
    - every source must have been returned by a knowledge tool in this run,
    - every note id must exist.
 
-   If any check fails, the verdict becomes `UNEXPLAINED` with the action `ask_human`.
+   If any check fails, the verdict becomes `REVIEW` with the action `ask_human`.
 5. **Alert.** Air shows a verdict card: green, yellow or red, with the reason and citations (`file › section`).
 6. **Approve and act.** For `revert_hunks` / `restore_file` the operator sees a before/after diff and approves or rejects it.
    On approval only the malicious hunks are reverted. A backup is taken first, and the new state becomes the baseline,

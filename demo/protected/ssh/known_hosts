@@ -1,0 +1,4 @@
+# Known hosts for web-01 (hashed names are managed by ssh-keygen -H)
+bastion.internal.example ssh-ed25519 AAAAexamplehostkeyplaceholderbastion
+db.internal.example ssh-ed25519 AAAAexamplehostkeyplaceholderdatabase
+backup.internal.example ssh-ed25519 AAAAexamplehostkeyplaceholderbackup
