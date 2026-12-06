@@ -4,6 +4,39 @@
 
 A small always-on watcher records every change to the protected files. A trained classifier scores each changed line; clear-cut changes are decided at once, uncertain ones go to a local LLM (Ollama, `qwen3.5:4b`) that looks things up in local runbooks and MITRE ATT&CK. Code validates every verdict (real evidence lines, real sources) before it is shown. The operator sees a short card with a diff and clicks Approve, Keep as is, or Reject; nothing is reverted without that click. A separate read-only **situation room** web page (`python -m dashboard`) shows the state of all protected files on a second screen.
 
+## Hackathon requirements → where
+
+| Requirement | Where it is met |
+|---|---|
+| Local LLM via Ollama | `brain/llm.py` calls Ollama on `127.0.0.1:11434`, model `qwen3.5:4b` (`config.json`) |
+| Tool calling | The agent calls `search_playbooks`, `get_technique`, `get_file_history`, `get_related_changes` and must end with `submit_verdict` (`brain/registry.py`, `brain/judge.py`) |
+| Local data | SQLite `data/app.db`, known-good backups, MITRE ATT&CK index and own runbooks in `knowledge/data/` |
+| Multi-step reasoning | Rules, then classifier, then a multi-step agent loop with validation and a REVIEW fallback (section 2) |
+| ACP over stdio, testable in JetBrains Air | `run_agent.py` speaks JSON-RPC on stdout only; registered in Air's `acp.json` (`~/.jetbrains/acp.json`, see section 6; example in `config/acp.json.example`) |
+| Fully offline | Only traffic is to `127.0.0.1`; after setup nothing needs the network (section 10) |
+| Documentation incl. datasets | This README, `docs/` (`PROJECT.md`, `DATASETS.md`, `GUIDE.md`, `ARCHITECTURE.md`), `contracts/CONTRACTS.md` |
+| Own visual interface allowed by the task, connected to the same DB | Read-only situation-room dashboard, `python -m dashboard` (`dashboard/`), reads `data/app.db` |
+
+## Implemented extensions
+
+From the task's suggested list:
+
+- **Black box audit log:** every model call, tool call (with arguments), verdict and operator decision is stored in `audit_log` (`sensing/db.py`); `/report` exports it (`sensing/export_audit.py`).
+- **Hallucination resistance:** evidence lines must appear in the diff and sources must come from tools, cited as file § section (`brain/validate.py`); failures become REVIEW.
+- **Automatic backups:** periodic DB backups, a backup before every revert/restore/accept, optional mirror to `external_backup_dir` (`sensing/backup.py`, `sensing/baseline.py`).
+- **MCP server:** the knowledge base as an MCP stdio server (`knowledge/mcp_server.py`, `docs/MCP.md`).
+- **Operator control:** `session/request_permission` with a before/after diff before any write (`interface/acp_server.py`).
+
+## How to extend
+
+- **New runbook:** add a `.md` file to `knowledge/data/runbooks/` and rebuild the index with `python -m knowledge.build_index` (works offline).
+- **New tool:** add one entry to the `TOOLS` list of `sensing/tools.py` or `knowledge/tools.py`; the registry picks it up.
+- **New technique:** extend the synthetic dataset (`brain/classifier/dataset.py`) and retrain the classifier (`brain/classifier/train.py`).
+
+## Work period
+
+The first commit (Fri 19:58, before the hackathon) contained only `.gitignore` and a one-line README. All code was written during the hackathon; the first code commit is Sat 15:50.
+
 ## 1. The problem
 
 During a cyberattack the network is often cut or untrusted: no cloud SOC, no web search, no hosted AI. Files keep changing, and some of the changes are the team's own emergency fixes while others are the attacker's (a new SSH key, a cron job that downloads code, logging switched off, a changed bank account, encrypted documents). The people on site have to decide quickly, on a laptop, offline, whether each change is safe, needs a look, or is an attack.
@@ -39,11 +72,11 @@ flowchart TD
 |---|---|---|
 | **Rules** | Files that look encrypted (high entropy, not a known compressed type) | Unambiguous and the most urgent case: no model needed, restore from backup at once. |
 | **Classifier** | Score at or above 0.85 or at or below 0.15 | Fast (about 0.25 ms per change on this CPU), consistent, no hallucination. The LLM only writes the explanation; it cannot change the verdict. |
-| **Agent (LLM + tools)** | The middle band, 0.15 to 0.85 | Needs context a content model cannot have: what the playbooks say, how often the file changed, what else changed at the same time. Slow (55 to 70 s per change on this laptop), so it is used only when needed. |
+| **Agent (LLM + tools)** | The middle band, 0.15 to 0.85 | Needs context a content model cannot have: what the playbooks say, how often the file changed, what else changed at the same time. Slow (about 1 minute, 55–75 s, per change on this laptop), so it is used only when needed. |
 | **Validator (code)** | Every verdict | Small models invent things; code checks every claim (section 4). |
 | **Operator** | Every revert, restore and accept | The agent proposes, a person decides. A verdict never changes a file by itself (unless you turn on `auto_accept_ours`, which accepts only high-confidence SAFE and is off by default). |
 
-Change notes (`demo/change_notes.md`) are **not** an input to any verdict.
+Change notes (`demo/change_notes.md`) are a leftover of the earlier design and are unused by judging: they are **not** an input to any verdict.
 
 ## 3. Architecture
 
@@ -145,7 +178,7 @@ venv\Scripts\python -m sensing.watcher                    # 5. the watcher (leav
 venv\Scripts\python -m dashboard                          # 6. optional: the situation room, http://127.0.0.1:8765
 ```
 
-Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `venv`).
+Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `.venv`).
 
 macOS / Linux (the Ollama helper script is PowerShell-only; start `ollama serve` yourself):
 
@@ -220,7 +253,7 @@ venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
 
 A second screen for the audience or the operator, built for a 1080p projector (system fonts, nothing smaller than 14 px, no internet, no CDN). It polls `/api/state` every 2 s and only reads `data/app.db`; it binds to 127.0.0.1 and has no buttons that change anything (POST returns 405). **Approvals happen only in Air.**
 
-- **Banner:** SYSTEM SECURE (mint) with the file count, THREAT DETECTED (red, slow pulse that respects reduced-motion) with file and technique while a dangerous change is open or was seen in the last 10 minutes, REVIEW NEEDED (amber), or RECOVERED right after a revert.
+- **Banner:** SYSTEM SECURE (mint) with the file count while nothing is open; THREAT ACTIVE (red, slow pulse that respects reduced-motion) with file and technique for as long as any DANGEROUS change is unresolved, until every one is reverted, restored or accepted (no time limit); REVIEW NEEDED (amber) for a recent undecided REVIEW; RECOVERED right after the last dangerous change is resolved.
 - **Status row:** files protected, changes today, dangerous blocked, average time to verdict, watcher alive or dead, model name, OFFLINE badge.
 - **File map:** every protected file as a named cell, grouped into six regions (Remote access, Scheduled tasks, App config, Network, Finance, Documents). Cell colour and border follow the latest verdict (a status key is shown above the map); a reverted file turns safe again. Click a file for its verdict.
 - **Timeline:** newest first, in plain words ("Dangerous · unknown SSH key · classifier 1.00", "Awaiting operator approval in Air", "Reverted · change removed", "AI agent · 5 tools") with a coloured left border; click a row, or a file, for reason, technique, evidence and sources.
@@ -257,7 +290,7 @@ venv\Scripts\python -m brain.eval_demo            # the five core cases: a=step 
 venv\Scripts\python -m brain.eval_demo --all      # all 10 steps; writes brain/eval_results.md
 ```
 
-Unit tests (no model needed): `venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (173 tests).
+Unit tests (no model needed): `venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (178 tests).
 
 **Headless Air stand-in** for testing without Air: `python interface/test_client.py "/watch" --cancel-after 60 --answer approve` (answers: approve, reject, cancel). In Git Bash set `MSYS_NO_PATHCONV=1`, otherwise `/watch` is rewritten into a Windows path and sent as a chat message.
 
@@ -280,7 +313,7 @@ End-to-end run of `brain.eval_demo --all` (real watcher, real `run_agent.py` ove
 | 9 (d) | mixed hunks, one file | DANGEROUS, only the bad hunk reverted | classifier | 0.999 | - | yes | 2.9 | yes |
 | 10 (e) | `verify_ssl: false` | DANGEROUS, hunk reverted | agent | 0.746 | 4 | yes | 54.4 | yes |
 
-10 of 10 correct (verdict in the accepted set, decided by the expected decider, and the file in the expected state after approval). "Seconds" is the whole agent run for that case: process start, judging, approval and action, model already warm. Classifier-decided cases include one short LLM call for the explanation. Agent cases take about one minute on this hardware. Honest notes: cases 9 and 10 were designed after we saw the classifier's scores (case 10 was chosen because it lands in the middle band; we did not retune the classifier or its thresholds for it), and one prompt/validation fix round was applied after the first full run (step 2, see section 4).
+10 of 10 correct (verdict in the accepted set, decided by the expected decider, and the file in the expected state after approval). "Seconds" is the whole agent run for that case: process start, judging, approval and action, model already warm. Classifier-decided cases include one short LLM call for the explanation. Agent cases take about 1 minute (55–75 s) on this hardware. Honest notes: cases 9 and 10 were designed after we saw the classifier's scores (case 10 was chosen because it lands in the middle band; we did not retune the classifier or its thresholds for it), and one prompt/validation fix round was applied after the first full run (step 2, see section 4).
 
 **Classifier** (`brain/classifier/MODEL_CARD.md`, pure Python, no GPU): multinomial logistic regression, 11 classes (benign plus 10 ATT&CK techniques), about 8,500 features, `model.json` is 0.9 MB, trained in 42 s on 6,000 synthetic changes, loads in about 20 ms and scores a change in about 0.25 ms on this CPU.
 
@@ -307,7 +340,7 @@ Three local sources, none fine-tuned into the LLM: MITRE ATT&CK Enterprise v20.1
 - **The agent can only call DANGEROUS on a line the classifier scored at 0.5 or higher**, otherwise it can only say REVIEW. That is deliberate (fewer false alarms) but means a change the classifier scores very low is accepted.
 - **We cannot attribute who made a change.** The system sees content, not the person or process; an attacker who writes an ordinary-looking line can get a low score.
 - **LLM explanations from a 4B model can be loose** (the verdict, action and evidence are validated; the free-text sentence is not fact-checked beyond a contradiction guard).
-- The agent path takes about a minute per change on this laptop and can take longer when other recent changes are in its look-back window (we saw it repeat the related-changes lookup and exceed two minutes); related changes can also push its verdict towards DANGEROUS; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
+- The agent path takes about 1 minute (55–75 s) per change on this laptop; loop guards (one related-changes lookup, no repeated calls, a time budget) stop it from running longer. Related changes can also push its verdict towards DANGEROUS; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
 - **Future work:** signed changes with a hardware key (so an approved change can be proven legitimate), process attribution (which program wrote the file), training on real incident data and an organisation's own change history, more techniques and runbooks (a new runbook is a `.md` file plus an index rebuild), and offering the knowledge tools to other agents through the included MCP server (`docs/MCP.md`).
 
 ## 13. Repository layout
