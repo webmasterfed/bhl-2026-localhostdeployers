@@ -47,6 +47,9 @@ def _json(text: str | None) -> dict:
         return {}
 
 
+_LEGACY = {"THEIRS": "DANGEROUS", "OURS": "SAFE", "UNSURE": "REVIEW"}  # verdict names of older runs
+
+
 def _decider_text(v: dict) -> str:
     by = v.get("decided_by")
     if by == "classifier":
@@ -129,7 +132,7 @@ def _build(conn: sqlite3.Connection, config: dict) -> dict:
         v = verdicts.get(cid)
         ev = _json(c["event_json"])
         item = {"change_id": cid, "path": c["path"], "kind": c["kind"], "detected_at": c["detected_at"],
-                "status": c["status"], "verdict": v.get("verdict") if v else None,
+                "status": c["status"], "verdict": _LEGACY.get(v.get("verdict"), v.get("verdict")) if v else None,
                 "decided_by": _decider_text(v) if v else "waiting for verdict",
                 "action": _action_for(c["status"], acted.get(cid), v is not None)}
         if v:
@@ -165,7 +168,7 @@ def _build(conn: sqlite3.Connection, config: dict) -> dict:
     st["counters"] = {
         "watched_files": len(baseline),
         "changes_today": sum(1 for c in changes.values() if (c["detected_at"] or "").startswith(today)),
-        "dangerous_blocked": sum(1 for cid, v in verdicts.items() if v.get("verdict") == "DANGEROUS"
+        "dangerous_blocked": sum(1 for cid, v in verdicts.items() if v.get("verdict") in ("DANGEROUS", "THEIRS")
                                  and cid in changes and changes[cid]["status"] == "reverted"),
         "avg_verdict_seconds": round(sum(secs) / len(secs), 1) if secs else None,
     }
