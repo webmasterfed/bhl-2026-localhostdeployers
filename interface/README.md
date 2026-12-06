@@ -40,7 +40,7 @@ The interface uses only the standard library: no `pip install` needed.
 
 | Variable | Values | Meaning |
 |---|---|---|
-| `AGENT_BRAIN` | `mock` (default), `real`, `echo` | `mock` replays the recorded demo; `real` uses `brain/api.py` (P3) |
+| `AGENT_BRAIN` | `real` (default), `mock`, `echo` | `mock` replays the recorded demo; `real` uses `brain/api.py` (P3) |
 | `ACP_DIFF_STYLE` | `diff` (default), `text` | `text` sends the approval diff as a plain unified diff, if Air does not render `diff` content |
 | `MOCK_DELAY` | seconds, default `0.2` | pause between mock events |
 | `MOCK_ALERT_EVERY` | seconds, default `10` | extra mock alert interval in `/watch` |

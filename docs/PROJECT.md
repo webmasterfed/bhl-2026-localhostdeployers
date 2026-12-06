@@ -192,7 +192,7 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 
 | Variable | Where | Values |
 |---|---|---|
-| `AGENT_BRAIN` | interface (`acp.json` → `env`) | `mock` (default, recorded demo), **`real`** (the actual agent), `echo` |
+| `AGENT_BRAIN` | interface (`acp.json` → `env`) | `mock` (recorded demo, only if set), **`real`** (default, the actual agent), `echo` |
 | `AGENT_TOOLS` | brain | `real` (default), `fake` (fixture-based tools) |
 | `ACP_DIFF_STYLE` | interface | `diff` (default), `text` (plain unified diff if Air does not render diffs) |
 | `AGENT_LOG_LEVEL` | interface | `INFO`, `DEBUG` (logs every protocol message) |
@@ -351,7 +351,7 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 | Symptom | Fix |
 |---|---|
 | Agent missing or silent in Air | Check that Air's own `acp.json` (Manage Agents → Edit acp.json, not `~/.jetbrains/acp.json`) is valid JSON with absolute paths, then quit and reopen Air. Use **Get ACP Logs** and read `data/logs/agent.log` |
-| Air shows the recorded demo instead of real verdicts | Set `"AGENT_BRAIN": "real"` in the `env` block of `acp.json` |
+| Air shows the recorded demo instead of real verdicts | `acp.json` sets `"AGENT_BRAIN": "mock"`; remove it or set `real` |
 | "Local model unavailable" | Ollama is not running or the model is not pulled: run `start_ollama.ps1` or `ollama pull qwen3.5:4b` |
 | Verdicts are very slow | Check `ollama ps`: the PROCESSOR column should show GPU. Use `start_ollama.ps1`, keep `num_ctx` at 4096 |
 | No changes detected | Is the watcher running? Run `python -m sensing.dev_poke status`, or try `--poll` |
@@ -364,7 +364,7 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 ## 13. Known limitations and next steps
 
 - `/report` (incident report from the audit log) is not implemented yet.
-- `config/acp.json.example` defaults to `AGENT_BRAIN=mock`. Switch it to `real` for the actual agent.
+- `AGENT_BRAIN` defaults to `real`; set `mock` only to replay the recorded demo.
 - Accuracy and latency are measured on 3 fixture changes. The full 8-step scenario with real tools is still to be measured.
 - The MCP server works over stdio, but its registration in Air has not been verified yet.
 - The demo protects one folder of text files. Next steps: more file types, several hosts, voice alerts.

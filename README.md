@@ -173,7 +173,7 @@ The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runb
 }
 ```
 
-(macOS / Linux: `command` = `/ABS/PATH/TO/repo/.venv/bin/python`.) `AGENT_BRAIN=real` is required; the default `mock` only replays a recorded demo. Then in Air choose the agent **Change Judge** in the agent picker and open a chat.
+(macOS / Linux: `command` = `/ABS/PATH/TO/repo/.venv/bin/python`.) `AGENT_BRAIN=real` is the default; `mock` (a recorded demo) is used only if you set `AGENT_BRAIN=mock` explicitly. Then in Air choose the agent **Change Judge** in the agent picker and open a chat.
 
 ## 7. Using it
 

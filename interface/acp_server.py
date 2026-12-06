@@ -51,8 +51,8 @@ def load_config() -> dict:
 
 
 def make_brain(config: dict):
-    """AGENT_BRAIN=mock (default until M1) | real | echo."""
-    kind = os.environ.get("AGENT_BRAIN", "mock")
+    """AGENT_BRAIN=real (default) | mock (recorded demo) | echo. Mock only when explicitly requested."""
+    kind = os.environ.get("AGENT_BRAIN", "real")
     log.info("using %s brain", kind)
     if kind == "real":
         from brain.api import Brain

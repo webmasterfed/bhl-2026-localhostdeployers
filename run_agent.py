@@ -48,7 +48,7 @@ def main() -> None:
     protocol_out = _protect_stdout()
     _setup_logging()
     log = logging.getLogger("run_agent")
-    log.info("agent starting, brain=%s", os.environ.get("AGENT_BRAIN", "mock"))
+    log.info("agent starting, brain=%s", os.environ.get("AGENT_BRAIN", "real"))
 
     from interface import acp_server  # imported after stdout is protected
 

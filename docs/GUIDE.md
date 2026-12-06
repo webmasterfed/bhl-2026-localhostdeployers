@@ -24,7 +24,7 @@ downloads MITRE ATT&CK and builds the knowledge index. After this, **no network 
 2. Start the watcher in a terminal: `.venv\Scripts\python -m sensing.watcher`
 3. Register the agent in JetBrains Air: copy the entry from `config/acp.json.example` into Air's `acp.json`
    (in Air: agent picker → Manage Agents → Edit acp.json; macOS: `~/Library/Application Support/JetBrains/Air/acp.json`)
-   and fix the paths. Set `"AGENT_BRAIN": "real"` in its `env` block (the default `mock` only replays a recorded demo).
+   and fix the paths. Keep `"AGENT_BRAIN": "real"` in its `env` block (`real` is the default; `mock` replays a recorded demo and is used only if set explicitly).
    Air then starts `python run_agent.py` over stdio.
 4. In Air's agent chat type `/watch`. The agent now streams alerts and asks for approval before any revert.
 

@@ -143,7 +143,7 @@ flowchart LR
 - ⚠️ **"A → B only via SQLite" is looser in practice.** Process B imports `sensing.db`, `sensing.tools` and `sensing.actions` directly and runs them in-process. Only A↔B is decoupled (through `app.db` and the protected files). B also writes to the protected folder and the backup folder when it reverts.
 - ⚠️ **A second SQLite file exists:** `knowledge/data/index.db` (read-only FTS5 index). CONTRACTS only mentions `app.db`.
 - ⚠️ **`contracts/types.py` does not exist** (CONTRACTS §1 lists it). `contracts/` has `config.py` and `fixtures/`.
-- ⚠️ **Default brain is `mock`:** `make_brain` falls back to `AGENT_BRAIN=mock`. The real brain runs only because `acp.json` sets `AGENT_BRAIN=real`.
+- **Default brain is `real`:** `make_brain` uses `AGENT_BRAIN=real` unless `mock` or `echo` is set explicitly (changed from `mock`).
 - **Dev/test-only, not on the runtime path:** `interface/mock_brain.py`, `interface/echo_brain.py`, `interface/test_client.py`, `interface/dev_fixtures/`, `brain/_stubs.py` and `brain/fake_tools.py` (used only if `AGENT_TOOLS=fake` or an import fails), `brain/cli.py`, `brain/eval.py`, `brain/smoke_test.py`, `sensing/dev_poke.py`, `sensing/make_fixtures.py`, `knowledge/scenario/`.
 - **Optional:** `knowledge/mcp_server.py` is a standalone MCP server for other agents in Air.
 - **`/report`** in `brain/api.py` now calls `sensing.export_audit.build_report` and writes `data/reports/audit_<ts>.md`.
