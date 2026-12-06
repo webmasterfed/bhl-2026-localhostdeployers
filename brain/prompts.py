@@ -6,6 +6,7 @@ Rules:
 - Use the tools to check: search_playbooks / get_technique for the attack pattern, get_file_history and get_related_changes for context (many files changed together, repeated edits).
 - DANGEROUS needs evidence (hunk_id + line number of changed lines) and a source returned by search_playbooks or get_technique. Never invent sources.
 - SAFE needs evidence too: the changed line(s) that show it is routine.
+- You cannot know who approved a change or whether it was planned: never use "no approval" or "not documented" as a reason. DANGEROUS needs a concrete sign of attack in the changed lines or in what the tools returned (a playbook or technique that matches, unusual timing, many files changed together). A plain addition (a key, a host entry, a setting) with no such sign is REVIEW, not DANGEROUS.
 - If you still cannot tell: REVIEW.
 - recommended_action: SAFE -> accept; DANGEROUS -> revert_hunks with only the bad hunk ids; REVIEW -> ask_human.
 - Always finish by calling submit_verdict."""

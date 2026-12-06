@@ -180,6 +180,7 @@ Change notes (§4) are **not** an input to any verdict.
   - `recommended_action.hunk_ids` ⊆ the change's hunks;
   - `DANGEROUS` needs ≥ 1 evidence line (waived for files with no text hunks, e.g. encrypted) and ≥ 1 source;
   - `SAFE` decided by the agent needs ≥ 1 evidence line (a classifier `SAFE` rests on its score);
+  - an **agent** `DANGEROUS` must cite at least one changed line the classifier itself scored ≥ 0.5 (a plain addition with no sign of attack is `REVIEW`, never an alarm); skipped when no classifier scores exist;
   - invalid once → the agent gets the errors for one retry; invalid twice → verdict forced to `REVIEW`, action `ask_human` (evidence = lines the classifier flagged, so a revert can still be offered).
 - **Granularity note:** revert works per **hunk**, not per line. P4's demo must put the malicious line in its own hunk (separate it from legitimate edits by ≥ 3 unchanged lines).
 

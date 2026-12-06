@@ -123,6 +123,32 @@ def validate_verdict(
     return errors
 
 
+MIN_DANGER_LINE_SCORE = 0.5
+
+
+def check_agent_escalation(verdict: dict, pred: dict | None) -> list[str]:
+    """The agent may settle a middle-band change, but DANGEROUS must rest on a changed line that the classifier
+    itself found more likely malicious than not (score >= 0.5). Otherwise the right answer is REVIEW: a plain
+    addition with no sign of attack is a question for the operator, not an alarm. No classifier scores: no check."""
+    if not pred or verdict.get("verdict") != "DANGEROUS":
+        return []
+    scored: dict[int, list[tuple[str, float]]] = {}
+    for h in pred.get("hunks", []):
+        scored[h.get("hunk_id")] = [(ln.get("text") or "", ln.get("p_malicious", 0.0)) for ln in h.get("lines", [])]
+    if not scored or not any(scored.values()):
+        return []
+    best = 0.0
+    for e in verdict.get("evidence") or []:
+        want = norm(e.get("text", "")) if isinstance(e, dict) else ""
+        for text, p in scored.get(e.get("hunk_id") if isinstance(e, dict) else None, []):
+            if want and (norm(text) == want or want in norm(text) or norm(text) in want):
+                best = max(best, p)
+    if best >= MIN_DANGER_LINE_SCORE:
+        return []
+    return [f"DANGEROUS is not supported: the classifier scored the evidence lines at {best:.2f} (needs >= "
+            f"{MIN_DANGER_LINE_SCORE}). Without a concrete sign of attack the verdict is REVIEW (ask the operator)."]
+
+
 def is_valid(verdict: dict, change: dict, seen_sources, **kw) -> bool:
     return not validate_verdict(verdict, change, seen_sources, **kw)
 

@@ -106,6 +106,7 @@ def scenario_events():
     """The demo's 8 steps as change events (each diffed against the file just before the step)."""
     from knowledge.scenario import run_demo
     exp = json.loads((Path(run_demo.__file__).with_name("expected.json")).read_text(encoding="utf-8"))["steps"]
+    exp = [st for st in exp if st["step"] <= 8]     # the model card replays the 8 sequential steps; 9 and 10 reset in between
     tmp = Path(tempfile.mkdtemp(prefix="clf_demo_"))
     prot = tmp / "protected"
     shutil.copytree(run_demo.BASELINE_DIR, prot)

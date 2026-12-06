@@ -35,6 +35,7 @@ class RunContext:
     change_id: str | None = None
     changes: dict[str, dict] = field(default_factory=dict)        # FULL changes (never truncated)
     seen_sources: set[tuple[str, str]] = field(default_factory=set)
+    classifier_pred: dict | None = None                            # the classifier's prediction for this change
     classifier_score: float | None = None                          # overall P(attack), set by the judge
     agent_tool_calls: int = 0                                      # tool calls the agent made (not submit_verdict)
     verdict: dict | None = None                                    # saved verdict, if submit_verdict succeeded
@@ -324,6 +325,7 @@ class Registry:
         v.update({"decided_by": "agent", "classifier_score": ctx.classifier_score,
                   "tool_calls": ctx.agent_tool_calls})
         errors = validate.validate_verdict(v, change, ctx.seen_sources)
+        errors += validate.check_agent_escalation(v, ctx.classifier_pred)
         if errors:
             ctx.last_error = errors
             self._audit("verdict_saved", {"verdict_id": None, "change_id": cid, "verdict": v.get("verdict"),

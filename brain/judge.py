@@ -33,7 +33,10 @@ UNAVAILABLE_TEXT = "⚠️ Local model unavailable — uncertain changes are mar
 EXPLAIN_SYSTEM = (
     "You explain a security verdict to an operator in 1-2 short plain sentences. The verdict is already decided: "
     "do not change it, do not add numbers or probabilities, do not invent facts. Use only the changed lines and "
-    "the technique entry you are given. Say what the changed line does and why it matters (or why it is routine).")
+    "the technique entry you are given. For DANGEROUS say what the changed line does and why that helps an attacker; "
+    "never call it routine, normal or legitimate. For SAFE say what was changed and that nothing in it looks like an "
+    "attack; quote values exactly as shown and do not invent any.")
+_CONTRADICTS = re.compile(r"\b(routine|harmless|benign|legitimate|normal (?:admin|maintenance|operation))", re.I)
 
 
 def _pct(p: float) -> str:
@@ -141,6 +144,9 @@ async def _explain(change: dict, pred: dict, kind: str, tid: str | None, label: 
         log.warning("LLM explanation failed: %s", exc)
         return fallback
     text = re.sub(r"\s+", " ", (resp.content or "")).strip()
+    if kind == "DANGEROUS" and _CONTRADICTS.search(text):      # the model contradicted the verdict: use the template
+        log.info("LLM explanation contradicts DANGEROUS, using the template: %s", text[:100])
+        return fallback
     return text[:400] or fallback
 
 
@@ -238,6 +244,7 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
     ctx.change_id = change_id
     ctx.verdict = None
     ctx.classifier_score = None
+    ctx.classifier_pred = None
     ctx.agent_tool_calls = 0
     change = await registry.dispatch("get_change", {"change_id": change_id}, ctx, emit)
     if "error" in change:
@@ -265,6 +272,7 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
         else:
             pred = raw
             ctx.classifier_score = pred["p_malicious"]
+            ctx.classifier_pred = pred
             forced_kw = {"decided_by": "classifier", "classifier_score": pred["p_malicious"]}
             verdict = await _classifier_decision(change, pred, ctx, emit, registry, llm, config)
             if verdict is not None:

@@ -97,6 +97,12 @@ def test_classifier_high_with_model_down_uses_a_template_sentence():
     assert "T1098.004" in v["reason"] and "root@kali" in v["reason"]
 
 
+def test_explanation_that_contradicts_dangerous_falls_back_to_the_template():
+    llm = ScriptedLLM(reply(content="This is routine for maintaining persistence on key-based systems."))
+    v, _ = run_judge("chg_12", llm)
+    assert v["verdict"] == "DANGEROUS" and "routine" not in v["reason"] and "T1098.004" in v["reason"]
+
+
 def test_classifier_low_is_safe_and_accepts():
     llm = ScriptedLLM(reply(content="Only the web port changed."))
     v, events = run_judge("chg_13", llm)
@@ -200,6 +206,20 @@ def test_agent_dangerous_needs_source_and_evidence(monkeypatch):
         ft.reset(); _stubs.reset()
         v, _ = run_judge("chg_12", ScriptedLLM(reply(call("submit_verdict", **bad)), reply(call("submit_verdict", **bad))))
         assert v["verdict"] == "REVIEW"
+
+
+def test_agent_cannot_call_it_dangerous_on_lines_the_classifier_scored_low(monkeypatch):
+    scored(monkeypatch, 0.3)
+    search = call("search_playbooks", query="ssh")
+    v, _ = run_judge("chg_12", ScriptedLLM(reply(search), reply(call("submit_verdict", **agent_verdict())),
+                                           reply(call("submit_verdict", **agent_verdict()))))
+    assert v["verdict"] == "REVIEW" and v["recommended_action"] == {"type": "ask_human"}
+    ft.reset(); _stubs.reset()
+    review = agent_verdict(verdict="REVIEW", recommended_action={"type": "ask_human"})
+    llm = ScriptedLLM(reply(search), reply(call("submit_verdict", **agent_verdict())),
+                      reply(call("submit_verdict", **review)))
+    v, _ = run_judge("chg_12", llm)                      # told why, the agent corrects itself
+    assert v["verdict"] == "REVIEW" and v["decided_by"] == "agent" and "scored the evidence lines" in llm.calls[2][-1]["content"]
 
 
 def test_agent_safe_needs_evidence_and_hunks_must_exist(monkeypatch):
