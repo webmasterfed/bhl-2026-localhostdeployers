@@ -174,20 +174,40 @@ The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runb
 | `judge all pending` | Judges every pending change. |
 | `revert chg_12` | Offers to revert it using the last verdict. |
 | anything else | Free chat with the same tools (playbook and history questions). |
-| `/report` | The chat command currently replies "not implemented yet". The incident report exists as a command: `.venv\Scripts\python -m sensing.export_audit` writes a Markdown report to `data/reports/`. |
+| `/status` | Same status line (also in Air's `/` menu). |
+| `/report` | Writes the incident report (Markdown, from the audit log) to `data/reports/` and tells you where. |
 
-What the operator sees (real output from the evaluation run, step 3):
+What the operator sees (same layout for SAFE, REVIEW and DANGEROUS; while it judges, Air also shows a live step list Read change, Classify, Investigate, Validate, Ask operator):
 
 ```
-🔴 DANGEROUS · high confidence — ssh/authorized_keys
-- Decided by: classifier (1.00)
-- Reason: The changed line adds a new SSH public key to the authorized_keys file, allowing an attacker ...
-- Evidence: hunk 1 · ssh-rsa AAAAB3Nz… root@kali
-- Sources: knowledge/data/enterprise-attack.json § T1098.004 Account Manipulation: SSH Authorized Keys · T1098.004
-- Recommended: revert hunk 1
+### 🔴 DANGEROUS — ssh/authorized_keys
+
+| | |
+|---|---|
+| Decided by | classifier (1.00) |
+| Score | 1.00 |
+| Technique | T1098.004 |
+
+What it means: The changed line adds a new SSH public key to the authorized_keys file, allowing an attacker ...
+
+Evidence
+    hunk 1: ssh-rsa AAAAB3Nz… root@kali
+
+Sources
+- knowledge/data/enterprise-attack.json § T1098.004 Account Manipulation: SSH Authorized Keys
+
+Recommended action: revert hunk 1
 ```
 
 Right after the card Air shows a **permission dialog** with a before/after diff and three buttons: **Approve** (run the action), **Keep as is** (do nothing, keep watching), **Reject and stop**. An agent verdict shows `Decided by: AI agent (N tool calls)`. A REVIEW verdict still offers to revert the flagged hunks; you decide. Ignoring the dialog for 10 minutes counts as a rejection. Reverts back up first, only the bad hunk is reverted (legitimate edits in the same file stay), and the watcher does not re-detect the revert.
+
+### Situation room (read-only dashboard)
+
+```powershell
+.venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
+```
+
+Shows watcher state, counters, one tile per protected file, a live timeline with detail panel and the audit tail. It only reads `data/app.db`, binds to 127.0.0.1, uses no internet and has no buttons: approvals happen only in Air. `.\start_demo.ps1` starts Ollama, the watcher and the dashboard in one go.
 
 ## 8. Demo scenario
 
@@ -266,7 +286,7 @@ Three local sources, none fine-tuned into the LLM: MITRE ATT&CK Enterprise v20.1
 - **The agent can only call DANGEROUS on a line the classifier scored at 0.5 or higher**, otherwise it can only say REVIEW. That is deliberate (fewer false alarms) but means a change the classifier scores very low is accepted.
 - **We cannot attribute who made a change.** The system sees content, not the person or process; an attacker who writes an ordinary-looking line can get a low score.
 - **LLM explanations from a 4B model can be loose** (the verdict, action and evidence are validated; the free-text sentence is not fact-checked beyond a contradiction guard).
-- The agent path takes about a minute per change on this laptop; the watcher polls every 1 s unless `watchdog` is installed; chat `/report` is not implemented (use `sensing.export_audit`); tested on Windows only.
+- The agent path takes about a minute per change on this laptop; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
 - **Future work:** signed changes with a hardware key (so an approved change can be proven legitimate), process attribution (which program wrote the file), training on real incident data and an organisation's own change history, more techniques and runbooks (a new runbook is a `.md` file plus an index rebuild), and offering the knowledge tools to other agents through the included MCP server (`docs/MCP.md`).
 
 ## 13. Repository layout
@@ -274,10 +294,12 @@ Three local sources, none fine-tuned into the LLM: MITRE ATT&CK Enterprise v20.1
 ```
 run_agent.py          entry point Air starts (ACP over stdio)
 start_ollama.ps1      starts Ollama with GPU-friendly settings (Windows)
+start_demo.ps1        starts Ollama, the watcher and the dashboard (Windows)
 config.json           shared settings (paths, thresholds, model)
 requirements.txt      Python dependencies
 config/               acp.json.example
 contracts/            CONTRACTS.md (the law), config loader, fixtures
+dashboard/            read-only situation-room web page (python -m dashboard)
 interface/            ACP server, verdict cards, approval dialog, test client
 sensing/              watcher, diffing, SQLite, backups, revert / restore, audit export
 brain/                judge (routing), validate, registry, LLM client, API, eval_demo

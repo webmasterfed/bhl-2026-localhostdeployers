@@ -56,3 +56,5 @@ try {
     throw "Could not load model $Model (is it pulled? run: ollama pull $Model). $_"
 }
 & $exe ps
+Write-Host ""
+Write-Host "Next: start the watcher (python -m sensing.watcher), the dashboard (python -m dashboard -> http://127.0.0.1:8765), then /watch in Air. Or run .\start_demo.ps1 for all of it."

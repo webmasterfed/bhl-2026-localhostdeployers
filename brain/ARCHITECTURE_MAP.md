@@ -112,7 +112,9 @@ flowchart LR
 | `run_agent.py` | Entry point Air starts; keeps real stdout for ACP only, logs to `data/logs/agent.log` | P1 |
 | `interface/jsonrpc.py` | JSON-RPC 2.0 over stdio lines; request/response matching both directions | P1 |
 | `interface/acp_server.py` | ACP methods (`initialize`, `session/new`, `session/prompt`, `session/cancel`); translates brain events to `session/update`; permission gate (`session/request_permission`); picks the brain via `AGENT_BRAIN` | P1 |
-| `interface/render.py` | Turns a verdict/alert into the 🔴🟡🟢 Markdown card (colour + label, `Decided by: classifier (0.93)` / `AI agent (N tool calls)`, reason, evidence, sources, action) | P1 |
+| `interface/render.py` | Turns a verdict/alert into the same Markdown card for SAFE/REVIEW/DANGEROUS: 🔴🟡🟢 header + file, table (Decided by, Score, Technique), "What it means" (one sentence), Evidence as code, Sources as file § section, Recommended action | P1 |
+| `brain/plan.py` | `PlanTracker`: emits `plan` events (Read change, Classify, Investigate, Validate, Ask operator); `acp_server` sends them as ACP `plan` updates. `acp_server` also advertises `/watch /status /report` via `available_commands_update` after `session/new` | P3 / P1 |
+| `dashboard/` | **Process C, read-only:** `python -m dashboard` serves `http://127.0.0.1:8765` (stdlib `http.server`, one inline HTML page, no internet). `state.py` reads `data/app.db` with `PRAGMA query_only=ON` and builds `/api/state` (counters, file tiles, timeline with detail, audit tail); the page polls every 2 s. No write endpoints (POST = 405); approvals stay in Air | new |
 | `interface/audit.py` | Writes permission audit rows through `sensing.db.audit` (log-only fallback) | P1 |
 | `brain/api.py` | `Brain`: `/watch` loop, chat routing (regex then free-chat tool loop), permission flow, executes approved actions | P3 |
 | `brain/judge.py` | `judge_change`, hybrid routing: encrypted file → rules; classifier ≥ 0.85 DANGEROUS / ≤ 0.15 SAFE (LLM only explains); otherwise the tool-calling agent; REVIEW if the model is down or validation fails twice | P3 |
@@ -144,7 +146,8 @@ flowchart LR
 - ⚠️ **Default brain is `mock`:** `make_brain` falls back to `AGENT_BRAIN=mock`. The real brain runs only because `acp.json` sets `AGENT_BRAIN=real`.
 - **Dev/test-only, not on the runtime path:** `interface/mock_brain.py`, `interface/echo_brain.py`, `interface/test_client.py`, `interface/dev_fixtures/`, `brain/_stubs.py` and `brain/fake_tools.py` (used only if `AGENT_TOOLS=fake` or an import fails), `brain/cli.py`, `brain/eval.py`, `brain/smoke_test.py`, `sensing/dev_poke.py`, `sensing/make_fixtures.py`, `knowledge/scenario/`.
 - **Optional:** `knowledge/mcp_server.py` is a standalone MCP server for other agents in Air.
-- **Not wired yet:** `sensing/export_audit.py` (incident report builder, CLI) is not called by the brain; `/report` in `brain/api.py` replies "not implemented yet".
+- **`/report`** in `brain/api.py` now calls `sensing.export_audit.build_report` and writes `data/reports/audit_<ts>.md`.
+- **Third process:** `python -m dashboard` (Process C) only reads `data/app.db`; it never talks to A or B. `start_demo.ps1` starts Ollama, A and C.
 - **Watcher mode:** `watchdog` is not installed in the venv, so the watcher polls every 1 s (seen in `data/logs/watcher.log`).
 - **Config defaults differ:** `brain/_config.py` defaults `num_ctx` 8192 and `ollama_keep_alive` "10m"; `config.json` overrides them to 4096 and "2h".
 
