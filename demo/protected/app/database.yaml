@@ -1,0 +1,12 @@
+# Database connection pool
+primary:
+  host: db.internal
+  port: 5432
+  name: shop
+  pool_size: 10
+  connect_timeout_seconds: 5
+replica:
+  host: db-replica.internal
+  port: 5432
+  name: shop
+  pool_size: 5

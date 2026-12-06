@@ -1,0 +1,4 @@
+Ops lead:       ops-lead@example.internal
+Security desk:  security@example.internal
+Finance desk:   finance@example.internal
+On-call phone:  see the internal wiki

@@ -1,0 +1,15 @@
+[Unit]
+Description=Shop application
+After=network.target
+
+[Service]
+Type=simple
+User=shop_app
+WorkingDirectory=/opt/shop
+ExecStart=/opt/shop/bin/server --config /etc/shop/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

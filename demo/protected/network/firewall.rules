@@ -1,0 +1,6 @@
+# Host firewall (nftables style)
+allow tcp 22 from 10.20.0.0/24
+allow tcp 80
+allow tcp 443
+allow udp 123 from 10.20.0.2
+deny all

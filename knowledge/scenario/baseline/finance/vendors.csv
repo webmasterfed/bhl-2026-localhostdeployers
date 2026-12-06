@@ -1,0 +1,5 @@
+vendor_id,name,category,payment_days
+V001,Northwind Hosting,infrastructure,30
+V002,Acme Office Supplies,office,14
+V003,Blue Harbor Logistics,shipping,30
+V004,Pixel Print Studio,marketing,21

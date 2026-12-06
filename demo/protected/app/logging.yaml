@@ -1,0 +1,14 @@
+# Application log routing
+version: 1
+handlers:
+  file:
+    path: /var/log/app/app.log
+    max_size_mb: 50
+    backups: 5
+  audit:
+    path: /var/log/app/audit.log
+    max_size_mb: 20
+    backups: 10
+root:
+  level: info
+  handlers: [file, audit]

@@ -1,0 +1,7 @@
+# Feature flags
+features:
+  new_checkout: true
+  guest_checkout: false
+  wishlist: true
+  recommendations: false
+  maintenance_banner: false
