@@ -1,9 +1,11 @@
 # P3 — Brain (agent loop + local LLM + verdict validation)
 
+> Status: this plan was written first; the as-built design is in `../contracts/CONTRACTS.md` §6/§6a and `ARCHITECTURE_MAP.md`. Vocabulary below is updated to SAFE / REVIEW / DANGEROUS.
+>
 > For your Claude Code / Codex session: load `../contracts/CONTRACTS.md` + this file. Work only in `brain/`. Until M1 use fake tools built from `contracts/fixtures/`.
 
 ## Your goal
-Given changes and operator questions, the brain calls tools, asks the LLM to judge each change as **OURS / UNEXPLAINED / THEIRS** against the team's change notes, validates the result (no invented lines, no invented sources), asks for permission, and executes approved actions.
+Given changes and operator questions, the brain calls tools, asks the LLM to judge each change as **SAFE / REVIEW / DANGEROUS** (hybrid: rules, then a trained classifier, then a tool-calling agent; change notes are no longer an input), validates the result (no invented lines, no invented sources), asks for permission, and executes approved actions.
 
 ## Model setup (do this first)
 - Install Ollama, `ollama pull qwen3.5:4b` (~3.4 GB). Fallbacks: `qwen3:4b`, then `qwen3.5:2b` if too slow. Teammates with ≥ 32 GB RAM or a GPU can try `qwen3.5:9b`.
@@ -46,27 +48,23 @@ for step in range(max_agent_steps):
 - Truncate big tool results (hunks > 60 lines) before sending to the LLM.
 - Audit `llm_called`, `tool_called` via `sensing.db.audit` (stub until P2 ships) with the exact `details` keys from contracts §9 (black-box mode: tool args, latency, model, token counts from Ollama's `prompt_eval_count`/`eval_count`).
 
-### Step 3 — judging a change (core)
-`judge_change(change_id, emit)` — prefer a **guided pipeline** over free exploration (small models do better):
-1. Code fetches: `get_change`, `get_change_notes(path=change.path)`, plus `search_playbooks(query=<path + first added lines>)`.
-2. Short-circuit without LLM: `looks_encrypted` → THEIRS/high, technique T1486, action `restore_file` (still fetch the T1486 source for citation).
-3. Otherwise put all three results into one user message and ask the LLM to call `submit_verdict` (it may call `search_playbooks`/`get_technique` again first).
-4. `submit_verdict` runs `validate.py`; if invalid, return errors to the LLM once for a retry; second failure → forced `UNEXPLAINED` / `ask_human`.
-5. Save via `sensing.db.save_verdict`, set status `judged`, emit `verdict` + `alert`.
+### Step 3 — judging a change (core, `judge.py`)
+`judge_change(change_id, emit)` is a hybrid pipeline (small models do better with a guided path):
+1. Code fetches `get_change`.
+2. `looks_encrypted` → DANGEROUS, `decided_by: rules`, technique T1486, action `restore_file` (still fetch the T1486 source for citation); no classifier, no LLM.
+3. Otherwise the trained classifier (`brain/classifier`) scores every changed line; overall = worst hunk. Score at or above 0.85 → DANGEROUS, at or below 0.15 → SAFE, both `decided_by: classifier`; the LLM only writes a 1-2 sentence explanation (template sentence if the model is down).
+4. Middle band → the **agent** (LLM + tools `search_playbooks`, `get_technique`, `get_file_history`, `get_related_changes`) must end with `submit_verdict`. Loop guards: an identical repeated call stops the loop, `get_related_changes` is allowed once, and a step/time budget forces a final submit.
+5. `validate.py` checks the verdict; invalid once → the agent gets the errors for one retry; invalid twice or model down → REVIEW / `ask_human`.
+6. Save via `sensing.db.save_verdict`, set status `judged`, emit `verdict` + `alert`.
 
-System prompt essentials (keep it short — 4B model):
-- You judge whether a file change was made by the team (OURS) or not.
-- OURS only if a change note plausibly explains **every** hunk. Partial match → UNEXPLAINED for the unexplained hunks.
-- THEIRS if the change matches an attack pattern (new keys, scheduled tasks, downloads, disabled logging, changed account numbers) and no note explains it.
-- Quote evidence **exactly** from the hunks. Cite only sources returned by tools. If unsure → UNEXPLAINED.
-- Always finish by calling `submit_verdict`.
+System prompt essentials (keep it short, 4B model): quote evidence exactly from the hunks, cite only sources returned by tools, an addition with no sign of attack is REVIEW, never DANGEROUS; always finish by calling `submit_verdict`.
 
 ### Step 4 — validation (`validate.py`, pure functions, unit-tested)
 - `evidence[i].text` ∈ texts of `hunks[hunk_id].lines` (exact or whitespace-normalised).
 - `sources[i]` ∈ set of `(source_file, section)` returned by search/technique tools **in this run** (track them in a run context).
-- `matched_note_ids` ⊆ note ids returned in this run.
 - `recommended_action.hunk_ids` ⊆ hunk ids of the change.
-- THEIRS requires ≥ 1 source; OURS requires ≥ 1 matched note.
+- DANGEROUS requires ≥ 1 evidence line (waived for encrypted files) and ≥ 1 source; an agent SAFE requires ≥ 1 evidence line; an agent DANGEROUS must cite a line the classifier scored ≥ 0.5.
+- A classifier SAFE/DANGEROUS verdict quotes the lines the classifier scored (see CONTRACTS §6).
 
 ### Step 5 — actions with permission
 After a verdict with action `revert_hunks`/`restore_file`/`accept`:
@@ -74,7 +72,7 @@ After a verdict with action `revert_hunks`/`restore_file`/`accept`:
 2. Build §8 request dict (`title`, `explanation` = one line from reason + technique).
 3. `answer = await ask_permission(req)`; audit request + answer.
 4. If approved → call the action, emit result text. If rejected → leave status `judged`, emit "Kept as is."
-- OURS + `accept` with high confidence may auto-accept **only if** `config.auto_accept_ours` is true (default false).
+- SAFE + `accept` with high confidence may auto-accept **only if** `config.auto_accept_ours` is true (default false).
 
 ### Step 6 — `handle_prompt` (operator questions)
 Free agent loop with all LLM tools + system prompt "You are a security assistant for an offline machine… answer briefly, cite sources, never invent". Examples to support:
@@ -84,11 +82,11 @@ Free agent loop with all LLM tools + system prompt "You are a security assistant
 - "Revert chg_12" → permission flow
 
 ### Step 7 — `watch`
-Loop until `cancelled`: every 2 s `list_pending_changes`; for each → `judge_change` → permission flow. Emit a heartbeat text every 60 s ("👁 watching — 0 pending").
+Loop until `cancelled`: every 2 s `list_pending_changes`; for each → `judge_change` → permission flow. Emit a heartbeat text at most every 5 minutes, and only when the pending count changed ("👁 watching — 2 pending"). Slash commands advertised to Air: `/watch`, `/status`, `/report`.
 
 ### Step 8 — tests
 - validator unit tests with fixture verdicts (valid, fake evidence, fake source).
-- golden scenario (with real model, P4's scenario): legit port change → OURS; extra SSH key → THEIRS; encrypted file → THEIRS. Track accuracy in `brain/eval_results.md`.
+- golden scenario (with real model, P4's scenario): legit port change → SAFE; extra SSH key → DANGEROUS; encrypted file → DANGEROUS. Track accuracy in `brain/eval_results.md`.
 
 ## Interfaces you depend on
 - P2: `sensing.tools.TOOLS`, `sensing.actions.*`, `sensing.db.*` — fake until delivered.

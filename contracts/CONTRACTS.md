@@ -15,6 +15,7 @@
 | Process A | **Watcher** — `python -m sensing.watcher` (started manually in a terminal; always on, no LLM) |
 | Process B | **Agent** — `python run_agent.py` (started by JetBrains Air via `acp.json`; contains interface + brain + tools) |
 | A → B communication | **Only via SQLite** (`data/app.db`). No sockets, no HTTP between our parts. |
+| Process C | **Dashboard** (optional) — `python -m dashboard`, a read-only web page on `http://127.0.0.1:8765` (stdlib only, no internet). It only reads `data/app.db` (`PRAGMA query_only`) and serves `/api/state`; it has no write endpoints. All approvals stay in Air. |
 | Inside Process B | Plain Python imports (interface → brain → tools) |
 | LLM | Ollama at `http://127.0.0.1:11434`, model from config |
 | Time format | ISO 8601 UTC with `Z`, e.g. `"2026-12-05T15:02:11Z"` |
@@ -33,7 +34,8 @@ repo/
 │   └── fixtures/           # sample JSON for mocks (§9)
 ├── interface/              # [P1] ACP server
 ├── sensing/                # [P2] watcher, DB, backups, revert, sensing tools
-├── brain/                  # [P3] agent loop, prompts, verdict validation
+├── brain/                  # [P3] agent loop, prompts, verdict validation, plan.py (live step list)
+├── dashboard/              # [new] read-only situation room (Process C)
 ├── knowledge/              # [P4] playbooks, MITRE, notes, demo scenario
 │   └── scenario/
 ├── demo/protected/         # [P4 creates content, P2 watches it]
@@ -179,7 +181,7 @@ Change notes (§4) are **not** an input to any verdict.
   - every `sources` entry must have been returned by `search_playbooks`/`get_technique` in this run;
   - `recommended_action.hunk_ids` ⊆ the change's hunks;
   - `DANGEROUS` needs ≥ 1 evidence line (waived for files with no text hunks, e.g. encrypted) and ≥ 1 source;
-  - `SAFE` decided by the agent needs ≥ 1 evidence line (a classifier `SAFE` rests on its score);
+  - `SAFE` decided by the agent needs ≥ 1 evidence line a classifier `SAFE` or `DANGEROUS` verdict quotes the changed line(s) the classifier scored (the lowest-risk changed line per hunk for SAFE, the flagged lines for DANGEROUS) together with `classifier_score`, so no verdict is shown without evidence;
   - an **agent** `DANGEROUS` must cite at least one changed line the classifier itself scored ≥ 0.5 (a plain addition with no sign of attack is `REVIEW`, never an alarm); skipped when no classifier scores exist;
   - invalid once → the agent gets the errors for one retry; invalid twice → verdict forced to `REVIEW`, action `ask_human` (evidence = lines the classifier flagged, so a revert can still be offered).
 - **Granularity note:** revert works per **hunk**, not per line. P4's demo must put the malicious line in its own hunk (separate it from legitimate edits by ≥ 3 unchanged lines).
@@ -252,10 +254,12 @@ class Brain:
 {"type": "tool_end", "id": "t1", "status": "completed", "summary": "1 hunk, 2 lines added"}
 {"type": "verdict", "verdict": { …§6… }}
 {"type": "alert", "level": "red", "title": "DANGEROUS: ssh/authorized_keys", "verdict_id": "vrd_5"}
+{"type": "plan", "entries": [{"content": "Classify", "status": "in_progress"}, …]}
 ```
 - `kind` ∈ ACP tool kinds: `"read" | "edit" | "delete" | "search" | "execute" | "think" | "other"`.
 - `status` ∈ `"completed" | "failed"`.
 - `level` ∈ `"green" | "yellow" | "red"` (SAFE / REVIEW / DANGEROUS).
+- `plan` (optional, live step list while judging one change): `entries` = the steps Read change, Classify, Investigate, Validate, Ask operator with `status` ∈ `"pending" | "in_progress" | "completed"`. The interface forwards it as an ACP `plan` session update; a client that ignores it is unaffected.
 
 `AskPermission = Callable[[dict], Awaitable[str]]` — request dict:
 ```json
@@ -270,6 +274,8 @@ class Brain:
 }
 ```
 Returns `"approved"` or `"rejected"` (cancel/timeout = `"rejected"`).
+
+**Slash commands.** After `session/new` the interface sends an ACP `available_commands_update` advertising `/watch`, `/status` and `/report` (so they appear in Air's `/` menu). `/status` = the pending / judged / reverted counts and watcher state (`get_status`); `/report` = writes the incident report (`sensing.export_audit.build_report`) to `data/reports/audit_<timestamp>.md` and says where. Both are handled by `handle_prompt`.
 
 **Watch mode trigger:** if the operator's message is exactly `/watch` (or starts with it), P1 calls `brain.watch(...)` instead of `handle_prompt`. ACP is request-driven, so alerts are streamed inside this long-running prompt turn; the operator stops it with Cancel.
 

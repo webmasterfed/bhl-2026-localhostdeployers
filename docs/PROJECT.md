@@ -226,7 +226,7 @@ To install the packages by hand instead, use `venv\Scripts\pip install -r sensin
 | `revert chg_12` / `undo chg_12` / `restore chg_12` | Approval flow for reverting that change |
 | `what changed?` / `status` | Watcher status and recent changes |
 | any other question | Free chat: the agent answers using the knowledge and sensing tools |
-| `/report` | Not implemented yet |
+| `/report` | Writes the incident report (Markdown, from the audit log) to `data/reports/` and tells you where |
 
 For each verdict the agent first shows the before/after diff and waits for **Approve**, **Keep as is** or
 **Reject and stop** (Air ends the turn after a Reject, so in `/watch` use *Keep as is* to go on watching).
@@ -363,7 +363,7 @@ The full 8-step scenario with real tools is the next measurement; its expected a
 
 ## 13. Known limitations and next steps
 
-- `/report` (incident report from the audit log) is not implemented yet.
+- `/report` writes the incident report to `data/reports/` (same content as `python -m sensing.export_audit`).
 - `AGENT_BRAIN` defaults to `real`; set `mock` only to replay the recorded demo.
 - Accuracy and latency are measured on 3 fixture changes. The full 8-step scenario with real tools is still to be measured.
 - The MCP server works over stdio, but its registration in Air has not been verified yet.

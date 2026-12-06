@@ -79,9 +79,9 @@ It is not real incident data. Example of a gap we measured: a webhook URL change
 
 | | |
 |---|---|
-| What | 6 small text files of a fictional company server (`web-01`) and a 10-step scripted scenario |
+| What | 41 small text files of a fictional company server (`web-01`), in six groups (Remote access 5, Scheduled tasks 8, App config 10, Network 8, Finance 5, Documents 5), and a 10-step scripted scenario. 6 core files are changed by the steps; 35 filler files make the map realistic |
 | Local path | `demo/protected/` (files), `knowledge/scenario/` (script `run_demo.py`, clean `baseline/`, ground truth `expected.json`) |
-| Content | web config (with an `integrations:` block: webhook URL, `verify_ssl`), SSH `authorized_keys`, crontab, hosts file, invoice template, operations procedures |
+| Content | core files: web config (with an `integrations:` block: webhook URL, `verify_ssl`), SSH `authorized_keys`, crontab, hosts file, invoice template, operations procedures; filler files: sshd and ssh client config, cron jobs, systemd units and timers, app YAML, nginx and TLS config, DNS / firewall / routes / NTP, finance CSVs, on-call runbook and contacts (plain, harmless text, no secrets; the host keys are placeholders) |
 | Steps | 1 port change (legitimate), 2 legitimate backup key, 3 unknown SSH key, 4 malicious cron job, 5 logging off, 6 bank account replaced, 7 encryption + ransom note, 8 new host entry, 9 two hunks in one file (harmless + logging off), 10 `verify_ssl: false` (ambiguous, decided by the agent) |
 
 **Why synthetic:**
