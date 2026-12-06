@@ -315,7 +315,7 @@ Required `details` keys (black-box mode):
 | All work created between Sat 12:00 and Sun 12:00 | No pre-written code; libraries/models/datasets only. Commit history shows it. | all |
 | Local language model (Ollama / LM Studio / llama.cpp) | Ollama + `qwen3.5:4b` | P3 |
 | Beyond plain chat: tool calling + local data + multi-step reasoning | §7 tools, judge pipeline, SQLite, FTS knowledge base | P2 P3 P4 |
-| Fully autonomous **offline** on a laptop | Everything local; MITRE downloaded once beforehand; deps installed in `.venv`. **Demo with Wi-Fi off.** | all |
+| Fully autonomous **offline** on a laptop | Everything local; MITRE downloaded once beforehand; deps installed in `venv`. **Demo with Wi-Fi off.** | all |
 | ACP over **stdio** + `~/.jetbrains/acp.json`, fully testable in JetBrains Air | `run_agent.py`, `config/acp.json.example` | P1 |
 | Online repo, link emailed to katarzyna.kowalska@best.pw.edu.pl by **Sat 14:00**, subject `[BHL][AI][Team name]` | ⚠️ deadline already passed at plan time — send **now** if not done | team lead |
 | Project documentation **including the dataset used** | `../README.md`, `docs/DATASETS.md`, `docs/ARCHITECTURE.md` | P4 |

@@ -3,9 +3,9 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
-Write-Host "[1/4] virtual environment (.venv)"
-if (-not (Test-Path ".venv")) { if (Get-Command py -ErrorAction SilentlyContinue) { py -3 -m venv .venv } else { python -m venv .venv } }
-$VPY = ".venv\Scripts\python.exe"
+Write-Host "[1/4] virtual environment (venv)"
+if (-not (Test-Path "venv")) { if (Get-Command py -ErrorAction SilentlyContinue) { py -3 -m venv venv } else { python -m venv venv } }
+$VPY = "venv\Scripts\python.exe"
 
 Write-Host "[2/4] Python dependencies"
 & $VPY -m pip install --upgrade pip | Out-Null

@@ -15,13 +15,13 @@ git clone https://github.com/webmasterfed/bhl-2026-localhostdeployers.git; cd bh
 powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1    # Linux/macOS: sh scripts/prepare_offline.sh
 ```
 
-`prepare_offline` creates `.venv`, installs `requirements.txt`, runs `ollama pull` for the model in `config.json`,
+`prepare_offline` creates `venv` (a `.venv` also works if you adjust the paths), installs `requirements.txt`, runs `ollama pull` for the model in `config.json`,
 downloads MITRE ATT&CK and builds the knowledge index. After this, **no network is needed**.
 
 ## Run (offline)
 
 1. Start Ollama (`ollama serve`, if it is not already running as a service).
-2. Start the watcher in a terminal: `.venv\Scripts\python -m sensing.watcher`
+2. Start the watcher in a terminal: `venv\Scripts\python -m sensing.watcher`
 3. Register the agent in JetBrains Air: copy the entry from `config/acp.json.example` into Air's `acp.json`
    (in Air: agent picker → Manage Agents → Edit acp.json; macOS: `~/Library/Application Support/JetBrains/Air/acp.json`)
    and fix the paths. Keep `"AGENT_BRAIN": "real"` in its `env` block (`real` is the default; `mock` replays a recorded demo and is used only if set explicitly).

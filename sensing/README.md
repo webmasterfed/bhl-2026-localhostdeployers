@@ -7,7 +7,7 @@ approved revert / restore / accept. No LLM here.
 ## Run
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r sensing/requirements.txt   # Windows: .venv\Scripts\pip
+python -m venv venv && venv/bin/pip install -r sensing/requirements.txt   # Windows: venv\Scripts\pip
 python -m sensing.dev_poke seed          # sample files in demo/protected (skip once P4's files exist)
 python -m sensing.watcher                # Ctrl+C to stop; --poll if watchdog misbehaves
 python -m sensing.dev_poke add-key       # in another terminal: triggers a change

@@ -7,9 +7,9 @@ cd "$(dirname "$0")/.."
 PY=${PYTHON:-python3}
 command -v "$PY" >/dev/null 2>&1 || PY=python
 
-echo "[1/4] virtual environment (.venv)"
-[ -d .venv ] || "$PY" -m venv .venv
-if [ -x .venv/bin/python ]; then VPY=.venv/bin/python; else VPY=.venv/Scripts/python.exe; fi
+echo "[1/4] virtual environment (venv)"
+[ -d venv ] || "$PY" -m venv venv
+if [ -x venv/bin/python ]; then VPY=venv/bin/python; else VPY=venv/Scripts/python.exe; fi
 
 echo "[2/4] Python dependencies"
 "$VPY" -m pip install --upgrade pip >/dev/null

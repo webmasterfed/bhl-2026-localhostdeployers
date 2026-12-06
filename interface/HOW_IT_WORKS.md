@@ -79,8 +79,8 @@ so we never handle messages one-after-another-and-wait.
 
 **Try it:**
 ```
-.venv/bin/python interface/test_client.py "hello"
-.venv/bin/python interface/test_client.py "/watch" --cancel-after 3
+venv/bin/python interface/test_client.py "hello"
+venv/bin/python interface/test_client.py "/watch" --cancel-after 3
 ```
 
 ## Words you'll hear

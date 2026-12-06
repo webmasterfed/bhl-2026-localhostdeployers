@@ -134,30 +134,30 @@ A 4B model will sometimes invent things, so the code does not take its word for 
 
 ## 6. Setup
 
-Windows PowerShell, from the repo root:
+Windows PowerShell, from the repo root. The virtual environment folder is called `venv` everywhere in this repo (a `.venv` works too if you adjust the paths in the commands and in `acp.json`):
 
 ```powershell
-py -3 -m venv .venv                                        # 1. virtual environment
-.venv\Scripts\python -m pip install -r requirements.txt    # 2. dependencies (httpx, pytest)
+py -3 -m venv venv                                        # 1. virtual environment
+venv\Scripts\python -m pip install -r requirements.txt    # 2. dependencies (httpx, pytest)
 ollama pull qwen3.5:4b                                     # 3. the model (once, online)
 .\start_ollama.ps1                                         # 4. Ollama with GPU-friendly settings (flash attention, q8_0 KV cache)
-.venv\Scripts\python -m sensing.watcher                    # 5. the watcher (leave this terminal open)
-.venv\Scripts\python -m dashboard                          # 6. optional: the situation room, http://127.0.0.1:8765
+venv\Scripts\python -m sensing.watcher                    # 5. the watcher (leave this terminal open)
+venv\Scripts\python -m dashboard                          # 6. optional: the situation room, http://127.0.0.1:8765
 ```
 
-Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `.venv`).
+Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `venv`).
 
 macOS / Linux (the Ollama helper script is PowerShell-only; start `ollama serve` yourself):
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
 ollama pull qwen3.5:4b
 ollama serve &
-.venv/bin/python -m sensing.watcher
+venv/bin/python -m sensing.watcher
 ```
 
-The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runbooks) is committed, so nothing else needs downloading. To rebuild it after editing runbooks: `.venv\Scripts\python -m knowledge.build_index` (add `--download` once, while online, to fetch the MITRE JSON again).
+The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runbooks) is committed, so nothing else needs downloading. To rebuild it after editing runbooks: `venv\Scripts\python -m knowledge.build_index` (add `--download` once, while online, to fetch the MITRE JSON again).
 
 **Register the agent in Air.** Put this in Air's `acp.json` (easiest: in Air open the agent picker, *Manage Agents*, *Edit acp.json*; on Windows the file is `%USERPROFILE%\.jetbrains\acp.json`, on macOS `~/.jetbrains/acp.json` or `~/Library/Application Support/JetBrains/Air/acp.json`, see `docs/GUIDE.md`), replacing the placeholder paths. A copy is in `config/acp.json.example`:
 
@@ -165,7 +165,7 @@ The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runb
 {
   "agent_servers": {
     "Change Judge": {
-      "command": "C:\\ABS\\PATH\\TO\\repo\\.venv\\Scripts\\python.exe",
+      "command": "C:\\ABS\\PATH\\TO\\repo\\venv\\Scripts\\python.exe",
       "args": ["C:\\ABS\\PATH\\TO\\repo\\run_agent.py"],
       "env": { "AGENT_BRAIN": "real", "PYTHONUTF8": "1" }
     }
@@ -173,7 +173,7 @@ The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runb
 }
 ```
 
-(macOS / Linux: `command` = `/ABS/PATH/TO/repo/.venv/bin/python`.) `AGENT_BRAIN=real` is the default; `mock` (a recorded demo) is used only if you set `AGENT_BRAIN=mock` explicitly. Then in Air choose the agent **Change Judge** in the agent picker and open a chat.
+(macOS / Linux: `command` = `/ABS/PATH/TO/repo/venv/bin/python`.) `AGENT_BRAIN=real` is the default; `mock` (a recorded demo) is used only if you set `AGENT_BRAIN=mock` explicitly. Then in Air choose the agent **Change Judge** in the agent picker and open a chat.
 
 ## 7. Using it
 
@@ -215,7 +215,7 @@ Tool calls have readable titles ("Scoring lines with classifier", "Searching run
 ### Situation room (read-only dashboard)
 
 ```powershell
-.venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
+venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
 ```
 
 A second screen for the audience or the operator, built for a 1080p projector (system fonts, nothing smaller than 14 px, no internet, no CDN). It polls `/api/state` every 2 s and only reads `data/app.db`; it binds to 127.0.0.1 and has no buttons that change anything (POST returns 405). **Approvals happen only in Air.**
@@ -231,10 +231,10 @@ A second screen for the audience or the operator, built for a 1080p projector (s
 `demo/protected/` holds 41 harmless files in the six groups shown on the dashboard: the 6 core files the steps below change, plus 35 realistic filler files (sshd and ssh client config, cron and systemd units, app and nginx config, network and DNS settings, finance CSVs, runbooks). The scenario baseline in `knowledge/scenario/baseline/` mirrors all 41, so `--reset` restores the whole clean state. `knowledge/scenario/run_demo.py` changes files in `demo/protected/` only (plain text, no malware, no network; the "encryption" is a local XOR). Ground truth: `knowledge/scenario/expected.json`.
 
 ```powershell
-.venv\Scripts\python -m knowledge.scenario.run_demo --list       # the 10 steps
-.venv\Scripts\python -m knowledge.scenario.run_demo --step 3     # run one step
-.venv\Scripts\python -m knowledge.scenario.run_demo --reset      # restore the files (stop the watcher first)
-.venv\Scripts\python -m sensing.watcher --rebaseline             # after a reset: clean files = known-good (this keeps running as the watcher; it does not exit)
+venv\Scripts\python -m knowledge.scenario.run_demo --list       # the 10 steps
+venv\Scripts\python -m knowledge.scenario.run_demo --step 3     # run one step
+venv\Scripts\python -m knowledge.scenario.run_demo --reset      # restore the files (stop the watcher first)
+venv\Scripts\python -m sensing.watcher --rebaseline             # after a reset: clean files = known-good (this keeps running as the watcher; it does not exit)
 ```
 
 | Step | Change | Expected | Decided by |
@@ -253,11 +253,11 @@ A second screen for the audience or the operator, built for a 1080p projector (s
 **Automated end-to-end check with the real model** (needs Ollama running; uses its own workspace in `data/eval/`, so it does not touch `demo/` or `data/app.db`):
 
 ```powershell
-.venv\Scripts\python -m brain.eval_demo            # the five core cases: a=step 3, b=1, c=7, d=9, e=10
-.venv\Scripts\python -m brain.eval_demo --all      # all 10 steps; writes brain/eval_results.md
+venv\Scripts\python -m brain.eval_demo            # the five core cases: a=step 3, b=1, c=7, d=9, e=10
+venv\Scripts\python -m brain.eval_demo --all      # all 10 steps; writes brain/eval_results.md
 ```
 
-Unit tests (no model needed): `.venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (173 tests).
+Unit tests (no model needed): `venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (173 tests).
 
 **Headless Air stand-in** for testing without Air: `python interface/test_client.py "/watch" --cancel-after 60 --answer approve` (answers: approve, reject, cancel). In Git Bash set `MSYS_NO_PATHCONV=1`, otherwise `/watch` is rewritten into a Windows path and sent as a chat message.
 

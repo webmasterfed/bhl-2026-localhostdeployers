@@ -10,17 +10,17 @@ Python 3.11+ is required (macOS `/usr/bin/python3` is 3.9: use Homebrew's).
 
 ```bash
 cd bhl-2026-localhostdeployers
-python3.12 -m venv .venv          # Windows: py -3.12 -m venv .venv
+python3.12 -m venv venv          # Windows: py -3.12 -m venv venv
 ```
 The interface uses only the standard library: no `pip install` needed.
 
 ## 2. Test without the IDE
 
 ```bash
-.venv/bin/python interface/test_client.py "What happened?"           # full demo turn
-.venv/bin/python interface/test_client.py "x" --answer reject         # operator rejects
-.venv/bin/python interface/test_client.py "/watch" --cancel-after 15  # watch mode + Stop
-.venv/bin/python -m unittest discover -s interface/tests -t .         # automated tests
+venv/bin/python interface/test_client.py "What happened?"           # full demo turn
+venv/bin/python interface/test_client.py "x" --answer reject         # operator rejects
+venv/bin/python interface/test_client.py "/watch" --cancel-after 15  # watch mode + Stop
+venv/bin/python -m unittest discover -s interface/tests -t .         # automated tests
 ```
 
 ## 3. Register in JetBrains Air
@@ -31,7 +31,7 @@ The interface uses only the standard library: no `pip install` needed.
    the Air plugin inside other JetBrains IDEs.
 2. Copy the `"Change Judge"` entry from [`config/acp.json.example`](../config/acp.json.example)
    into it and replace both `/ABS/PATH/TO/...` with **absolute** paths
-   (Windows: `...\\.venv\\Scripts\\python.exe`, double backslashes in JSON).
+   (Windows: `...\\venv\\Scripts\\python.exe`, double backslashes in JSON).
 3. Make sure the file is valid JSON, then **quit and reopen Air** (it reads the agent list at start).
 4. Open the AI chat, pick **Change Judge**, type a message or `/watch`.
 5. Agent missing or silent? Use **Get ACP Logs** in Air and check `data/logs/agent.log`.

@@ -22,14 +22,14 @@ Most MCP clients use this shape. Use absolute paths:
 {
   "mcpServers": {
     "aegis-knowledge": {
-      "command": "C:/path/to/repo/.venv/Scripts/python.exe",
+      "command": "C:/path/to/repo/venv/Scripts/python.exe",
       "args": ["C:/path/to/repo/knowledge/mcp_server.py"]
     }
   }
 }
 ```
 
-On Linux/macOS the command is `/path/to/repo/.venv/bin/python`. The server works from any working directory.
+On Linux/macOS the command is `/path/to/repo/venv/bin/python`. The server works from any working directory.
 For JetBrains Air, put the same `command` + `args` into the MCP server section of the Air / `acp.json` configuration.
 Air passes MCP servers to ACP agents when it opens a session.
 

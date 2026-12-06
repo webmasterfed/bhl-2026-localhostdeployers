@@ -152,13 +152,13 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
 ```
 
 `prepare_offline` (Linux/macOS: `sh scripts/prepare_offline.sh`) does four things:
-- creates `.venv`,
+- creates `venv`,
 - installs the Python packages (`watchdog`, plus `pytest` for the tests),
 - runs `ollama pull` for the model in `config.json` (`qwen3.5:4b`),
 - downloads MITRE ATT&CK and rebuilds the knowledge index.
 
 The interface, brain and knowledge parts use only the Python standard library.
-To install the packages by hand instead, use `.venv\Scripts\pip install -r sensing\requirements.txt`.
+To install the packages by hand instead, use `venv\Scripts\pip install -r sensing\requirements.txt`.
 
 **After this step, nothing needs the network.**
 
@@ -207,7 +207,7 @@ To install the packages by hand instead, use `.venv\Scripts\pip install -r sensi
 1. **Start the model.** On Windows with a small GPU use `powershell -ExecutionPolicy Bypass -File .\start_ollama.ps1`.
    It restarts Ollama with flash attention and a q8_0 KV cache, warms up the model and shows `ollama ps`.
    Otherwise run `ollama serve`.
-2. **Start the watcher** in its own terminal: `.venv\Scripts\python -m sensing.watcher`.
+2. **Start the watcher** in its own terminal: `venv\Scripts\python -m sensing.watcher`.
    Options: `--poll` (if file events misbehave), `--rebaseline` (take the current files as known-good),
    `--config <file>`, `--force`.
 3. **Register the agent in Air.** Copy the `"Change Judge"` entry from `config/acp.json.example` into
