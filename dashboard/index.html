@@ -5,178 +5,180 @@
 <title>Aegis</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--bg:#0b1016;--panel:#121a23;--line:#1d2a36;--line2:#2c4a5e;--text:#d6e2ee;--dim:#7f95a8;
- --mint:#3ee6b0;--mintbg:#0f2a25;--red:#ff3b3b;--redtx:#ff5a5a;--redbg:#2b1216;--amber:#f5c04a;--amberbg:#2a2210}
+/* Type scale (nothing below 14px): 14 small · 16 body · 20 emphasis · 28 numbers · 40 banner */
+:root{--bg:#0b1016;--panel:#121a23;--line:#1d2a36;--line2:#2c4a5e;--text:#d6e2ee;--dim:#8ea3b6;
+ --mint:#3ee6b0;--mintbg:#0f2a25;--red:#ff3b3b;--redtx:#ff5a5a;--redbg:#2b1216;--amber:#f5c04a;--amberbg:#2a2210;
+ --fs-s:14px;--fs-m:16px;--fs-l:20px;--fs-n:28px;--fs-xl:40px}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
- font:16px/1.4 Consolas,"Cascadia Mono",Menlo,"DejaVu Sans Mono","Courier New",monospace}
-body{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;padding:14px 18px;max-height:100vh}
-#hero{border:1px solid var(--mint);border-radius:2px;padding:18px 26px;display:flex;align-items:center;gap:24px;background:var(--mintbg)}
-#hero .big{font-size:52px;font-weight:700;letter-spacing:.28em;color:var(--mint);white-space:nowrap}
-#hero .sub{font-size:19px;color:var(--text);letter-spacing:.04em;flex:1;text-align:right;word-break:break-all}
+ font:var(--fs-m)/1.45 Consolas,"Cascadia Mono",Menlo,"DejaVu Sans Mono","Courier New",monospace}
+body{display:grid;grid-template-rows:auto auto 1fr;gap:12px;padding:14px 18px;max-height:100vh}
+#hero{border:1px solid var(--mint);border-radius:2px;padding:14px 24px;display:flex;align-items:center;gap:24px;background:var(--mintbg)}
+#hero .big{font-size:var(--fs-xl);font-weight:700;letter-spacing:.16em;color:var(--mint);white-space:nowrap}
+#hero .sub{font-size:var(--fs-l);flex:1;text-align:right;word-break:break-all}
 #hero.red{background:var(--redbg);border-color:var(--red)}#hero.red .big{color:var(--redtx);animation:pulse 2.8s ease-in-out infinite}
 #hero.amber{background:var(--amberbg);border-color:var(--amber)}#hero.amber .big{color:var(--amber)}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
 @media (prefers-reduced-motion:reduce){#hero.red .big{animation:none}}
-#bar{display:flex;align-items:center;gap:26px;flex-wrap:wrap;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:8px 16px;font-size:15px}
-#bar .k{color:var(--dim);letter-spacing:.06em}#bar b{font-size:20px;margin-left:8px;color:var(--text)}
+#bar{display:flex;align-items:center;gap:28px;flex-wrap:wrap;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:8px 16px}
+#bar .k{color:var(--dim);font-size:var(--fs-s)}#bar .k b{font-size:var(--fs-n);margin-right:8px;color:var(--text);font-weight:700;vertical-align:-3px}
 #bar .sp{flex:1}
 #bar .w.ok{color:var(--mint)}#bar .w.bad{color:var(--redtx);font-weight:700}
-.badge{border:1px solid var(--line2);border-radius:2px;padding:2px 10px;letter-spacing:.08em;font-size:14px;color:var(--mint)}
-main{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;min-height:0}
-.left{display:grid;grid-template-rows:1.5fr 1fr;gap:12px;min-height:0}
+.badge,.btn{border:1px solid var(--line2);border-radius:2px;padding:3px 12px;font:inherit;font-size:var(--fs-s);color:var(--mint);background:transparent}
+.btn{color:var(--text);cursor:pointer}.btn:hover{background:#182430}
+main{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;min-height:0}
+.left{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:0}
+.left>section:first-child{max-height:56vh}
 section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
-h2{margin:0 0 8px;font-size:14px;color:var(--dim);font-weight:400;letter-spacing:.14em;text-transform:uppercase}
+.head{display:flex;align-items:center;gap:16px;margin-bottom:8px;flex-wrap:wrap}
+h2{margin:0;font-size:var(--fs-m);color:var(--text);font-weight:700;letter-spacing:.06em}
 .scroll{overflow:auto;min-height:0;flex:1}
-#map{width:100%;height:100%;display:block}
-#map text{font-family:Consolas,"Cascadia Mono",Menlo,monospace;fill:var(--text);font-size:13px}
-#map .node{cursor:pointer}#map .node:hover circle{stroke-width:3}
-.legend{color:var(--dim);font-size:13px;letter-spacing:.04em;margin-top:6px}
-.row{display:grid;grid-template-columns:78px 1fr;gap:2px 12px;padding:9px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--line2);cursor:pointer}
+/* status key */
+.key{display:flex;gap:16px;flex-wrap:wrap;margin-left:auto;font-size:var(--fs-s);color:var(--dim)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:2px;border:2px solid var(--line2);display:inline-block}
+.sw.DANGEROUS{background:var(--redbg);border-color:var(--red)}.sw.REVIEW{border-color:var(--amber)}.sw.SAFE{border-color:var(--mint)}
+.sw.JUDGING{border-color:var(--amber);border-style:dashed}
+/* file map: every file is a cell, grouped into regions */
+#map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-content:start}
+.grp{border:1px solid var(--line);border-radius:2px;padding:8px;background:#0f161e}
+.grp.DANGEROUS{border-color:var(--red)}.grp.REVIEW{border-color:var(--amber)}
+.grp h3{margin:0 0 6px;font-size:var(--fs-s);font-weight:700;color:var(--dim);letter-spacing:.04em;display:flex;gap:8px}
+.grp h3 .st{margin-left:auto}
+.files{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cell{border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:2px;padding:3px 7px;font-size:var(--fs-s);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;background:var(--panel)}
+.cell:hover,.cell.sel{background:#1c2a38;border-color:var(--line2)}
+.cell.DANGEROUS{border-left-color:var(--red);background:var(--redbg);color:var(--redtx);font-weight:700}
+.cell.REVIEW{border-left-color:var(--amber);color:var(--amber)}.cell.SAFE{border-left-color:var(--mint)}
+.cell.JUDGING{border-left-style:dashed;border-left-color:var(--amber)}
+/* timeline */
+.row{display:grid;grid-template-columns:84px 1fr;gap:2px 12px;padding:9px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--line2);cursor:pointer}
 .row:hover,.row.sel{background:#182430}
 .row.SAFE{border-left-color:var(--mint)}.row.REVIEW{border-left-color:var(--amber)}.row.DANGEROUS{border-left-color:var(--red)}.row.JUDGING{border-left-color:var(--amber)}
-.row .t{color:var(--dim);font-size:14px;grid-row:1/3}
-.row .h{word-break:break-all}
-.row .m{color:var(--dim);font-size:14px}
+.row .t{color:var(--dim);font-size:var(--fs-s);grid-row:1/3}
+.row .h{word-break:break-all;font-size:var(--fs-m)}.row .m{color:var(--dim);font-size:var(--fs-s)}
 .SAFE-c{color:var(--mint)}.REVIEW-c{color:var(--amber)}.DANGEROUS-c{color:var(--redtx)}.JUDGING-c{color:var(--amber)}
-.empty{color:var(--dim);text-align:center;padding:36px 10px;font-size:20px;letter-spacing:.04em}
-.detail p{margin:5px 0}.detail h3{margin:11px 0 3px;font-size:13px;color:var(--dim);font-weight:400;letter-spacing:.14em;text-transform:uppercase}
-.detail pre{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:6px 8px;margin:4px 0;word-break:break-all;white-space:pre-wrap;font:inherit}
-details{border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:6px 14px}
-summary{cursor:pointer;color:var(--dim);letter-spacing:.08em;font-size:14px}
-#audit{max-height:22vh;overflow:auto;margin-top:6px}
-#audit div{font-size:13px;padding:3px 0;border-bottom:1px solid var(--line);word-break:break-all}#audit i{color:var(--dim);font-style:normal}
+.empty{color:var(--dim);text-align:center;padding:28px 10px;font-size:var(--fs-l)}
+.detail p{margin:5px 0}.detail h4{margin:12px 0 3px;font-size:var(--fs-s);color:var(--dim);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.detail pre{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:6px 8px;margin:4px 0;word-break:break-all;white-space:pre-wrap;font:inherit;font-size:var(--fs-s)}
+.detail .title{font-size:var(--fs-l);font-weight:700}
+/* audit log: overlay drawer, never resizes the page */
+#drawer{position:fixed;left:18px;right:18px;bottom:14px;max-height:38vh;background:var(--panel);border:1px solid var(--line2);border-radius:2px;padding:12px 14px;display:none;flex-direction:column;z-index:5}
+#drawer.open{display:flex}
+#audit div{font-size:var(--fs-s);padding:4px 0;border-bottom:1px solid var(--line);word-break:break-all}#audit i{color:var(--dim);font-style:normal}
 </style>
 </head>
 <body>
 <div id="hero"><div class="big" id="h_big">…</div><div class="sub" id="h_sub"></div></div>
 <div id="bar">
-  <span class="k">files<b id="c_files">–</b></span>
-  <span class="k">changes today<b id="c_today">–</b></span>
-  <span class="k">dangerous blocked<b id="c_danger" class="DANGEROUS-c">–</b></span>
-  <span class="k">avg s / verdict<b id="c_avg">–</b></span>
+  <span class="k"><b id="c_files">–</b>files protected</span>
+  <span class="k"><b id="c_today">–</b>changes today</span>
+  <span class="k"><b id="c_danger" class="DANGEROUS-c">–</b>dangerous blocked</span>
+  <span class="k"><b id="c_avg">–</b>avg time to verdict</span>
   <span class="sp"></span>
   <span class="w" id="watcher">watcher …</span>
   <span id="model" class="k"></span>
   <span class="badge">OFFLINE</span>
+  <button class="btn" id="auditbtn" type="button">Audit log</button>
 </div>
 <main>
   <div class="left">
-    <section><h2>File map</h2><div class="scroll" style="overflow:hidden"><svg id="map" viewBox="0 0 560 420" preserveAspectRatio="xMidYMid meet"></svg></div>
-      <div class="legend">✓ safe &nbsp; ▲ dangerous &nbsp; ? review &nbsp; … judging &nbsp; ○ unchanged &nbsp;· click a group</div></section>
-    <section><h2>Detail</h2><div class="scroll detail" id="detail"></div></section>
+    <section>
+      <div class="head"><h2>File map</h2>
+        <div class="key">
+          <span><i class="sw"></i>unchanged</span><span><i class="sw SAFE"></i>safe</span><span><i class="sw REVIEW"></i>needs review</span>
+          <span><i class="sw JUDGING"></i>being analysed</span><span><i class="sw DANGEROUS"></i>dangerous</span>
+        </div></div>
+      <div class="scroll"><div id="map"></div></div>
+    </section>
+    <section><div class="head"><h2>Details</h2></div><div class="scroll detail" id="detail"></div></section>
   </div>
-  <section><h2>Timeline</h2><div class="scroll" id="timeline"></div></section>
+  <section><div class="head"><h2>Timeline</h2></div><div class="scroll" id="timeline"></div></section>
 </main>
-<details id="auditbox"><summary>Show audit log</summary><div id="audit"></div></details>
+<div id="drawer"><div class="head"><h2>Audit log</h2><span class="k" style="color:var(--dim);font-size:var(--fs-s)">last 20 events, routine backups hidden</span>
+  <button class="btn" id="auditclose" type="button" style="margin-left:auto">Close</button></div><div class="scroll" id="audit"></div></div>
 <script>
 "use strict";
-const WINDOW_MS=10*60*1000, NS="http://www.w3.org/2000/svg";
-const LABEL={SAFE:"✓ SAFE",REVIEW:"? REVIEW",DANGEROUS:"▲ DANGEROUS",JUDGING:"… JUDGING"};
+const WINDOW_MS=10*60*1000;
+const LABEL={SAFE:"✓ SAFE",REVIEW:"? REVIEW",DANGEROUS:"▲ DANGEROUS",JUDGING:"… ANALYSING"};
 const WHAT={"T1098.004":"unknown SSH key","T1053.003":"scheduled job added","T1562.001":"logging disabled","T1685":"logging disabled",
  "T1565.001":"data tampering","T1486":"files encrypted","T1557":"weakened TLS","T1556":"authentication weakened","T1098":"account change"};
 const ACTION={reverted:"Reverted · change removed",restored:"Restored from backup",accepted:"Accepted as new baseline",
- kept:"Kept as is by operator",pending:"Awaiting operator approval in Air",judging:"Judging…"};
+ kept:"Kept as is by operator",pending:"Awaiting operator approval in Air",judging:"Analysing…"};
 const RESOLVED=["reverted","restored","accepted"];
+const GROUPS=[["Remote access",["ssh"]],["Scheduled tasks",["cron","systemd"]],["App config",["app","web"]],
+ ["Network",["system","network"]],["Finance",["finance"]],["Documents",["docs"]]];
+const RANK={DANGEROUS:4,REVIEW:3,JUDGING:2,SAFE:1};
 let state=null, selected=null;
 const $=id=>document.getElementById(id);
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-function sv(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
 function hhmmss(ts){const d=new Date(ts);return isNaN(d)?"":d.toLocaleTimeString([], {hour12:false})}
-function what(it){const t=(it.detail.technique||[]).find(x=>WHAT[x]);
+function what(it){if(it.verdict==="SAFE")return "routine change";const t=(it.detail.technique||[]).find(x=>WHAT[x]);
   if(t)return WHAT[t];const r=(it.detail.reason||"").split(/(?<=[.!?])\s/)[0];return r.length>56?r.slice(0,55)+"…":r}
 function headline(it){
-  if(!it.verdict)return "Judging "+it.path.split("/").pop();
+  if(!it.verdict)return "Analysing "+it.path.split("/").pop();
   return it.verdict[0]+it.verdict.slice(1).toLowerCase()+" · "+what(it)+" · "+it.decided_by;
 }
-function colorOf(v){return v==="DANGEROUS"?"#ff3b3b":v==="REVIEW"?"#f5c04a":v==="SAFE"?"#3ee6b0":v==="JUDGING"?"#f5c04a":"#2c4a5e"}
 function latestStatus(f){if(f.action==="reverted"||f.action==="restored")return "SAFE";return f.verdict||(f.action==="judging"?"JUDGING":null)}
 
 function banner(s){
   const now=Date.parse(s.now)||Date.now(), recent=it=>now-Date.parse(it.detected_at)<=WINDOW_MS;
   const open=s.timeline.filter(it=>!RESOLVED.includes(it.action)&&it.verdict!=="SAFE");
-  const danger=open.filter(it=>it.verdict==="DANGEROUS");
+  const danger=open.filter(it=>it.verdict==="DANGEROUS"&&(recent(it)||it.action==="pending"||it.action==="judging"));
   const review=open.filter(it=>it.verdict==="REVIEW"&&recent(it));
   const recovered=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&RESOLVED.includes(it.action)&&recent(it));
   const hero=$("hero"), big=$("h_big"), sub=$("h_sub");
   const fileSub=it=>it.path+" · "+((it.detail.technique||[])[0]||what(it));
-  if(danger.length&&danger.some(it=>recent(it)||it.action==="pending"||it.action==="judging")){
-    const it=danger.find(i=>recent(i)||i.action==="pending"||i.action==="judging");
-    hero.className="red";big.textContent="THREAT DETECTED";sub.textContent=fileSub(it)}
+  if(danger.length){hero.className="red";big.textContent="THREAT DETECTED";sub.textContent=fileSub(danger[0])}
   else if(review.length){hero.className="amber";big.textContent="REVIEW NEEDED";sub.textContent=fileSub(review[0])}
   else if(recovered.length){hero.className="";big.textContent="RECOVERED";sub.textContent=recovered[0].path+" · "+recovered[0].action}
   else{hero.className="";big.textContent="SYSTEM SECURE";sub.textContent=s.counters.watched_files+" files · offline · "+s.model}
 }
 
-const GROUPS=[["ssh","Remote access",["ssh"]],["sched","Scheduled tasks",["cron","systemd"]],["app","App config",["app","web"]],
- ["net","Network",["system","network"]],["fin","Finance",["finance"]],["docs","Documents",["docs"]]];
-const RANK={DANGEROUS:4,REVIEW:3,JUDGING:2,SAFE:1};
 function groupsOf(s){
-  const out=GROUPS.map(([key,label,dirs])=>({key,label,dirs,files:[]}));
-  const other={key:"other",label:"Other",dirs:[],files:[]};
-  for(const f of s.files){
-    const top=f.path.split("/")[0], g=out.find(x=>x.dirs.includes(top))||other;
-    g.files.push(f);
-  }
+  const out=GROUPS.map(([label,dirs])=>({label,dirs,files:[]})), other={label:"Other",dirs:[],files:[]};
+  for(const f of s.files){const top=f.path.split("/")[0];(out.find(x=>x.dirs.includes(top))||other).files.push(f)}
   if(other.files.length)out.push(other);
-  for(const g of out){
-    g.status=null;
-    for(const f of g.files){const st=latestStatus(f);if(st&&(RANK[st]||0)>(RANK[g.status]||0))g.status=st}
-  }
+  for(const g of out){g.status=null;
+    for(const f of g.files){const st=latestStatus(f);if(st&&(RANK[st]||0)>(RANK[g.status]||0))g.status=st}}
   return out.filter(g=>g.files.length);
 }
 
 function drawMap(s){
   const m=$("map"); m.replaceChildren();
-  const cx=280, cy=205, R=150, groups=groupsOf(s), n=groups.length;
-  m.append(sv("circle",{cx,cy,r:R,fill:"none",stroke:"#2c4a5e","stroke-width":1,"stroke-dasharray":"5 6"}));
-  const pts=groups.map((g,i)=>{const a=-Math.PI/2+2*Math.PI*i/Math.max(n,1);return{g,x:cx+R*Math.cos(a),y:cy+R*Math.sin(a),a}});
-  for(const p of pts){if(p.g.status==="DANGEROUS")m.append(sv("line",{x1:cx,y1:cy,x2:p.x,y2:p.y,stroke:"#ff3b3b","stroke-width":2}))}
-  m.append(sv("rect",{x:cx-38,y:cy-38,width:76,height:76,fill:"#121a23",stroke:"#3ee6b0","stroke-width":2}));
-  m.append(sv("text",{x:cx,y:cy+5,"text-anchor":"middle","font-weight":"700",style:"fill:#3ee6b0;letter-spacing:.2em"},"AEGIS"));
-  for(const p of pts){
-    const st=p.g.status, col=colorOf(st), gg=sv("g",{class:"node"});
-    gg.append(sv("circle",{cx:p.x,cy:p.y,r:14,fill:st?col:"#0b1016",stroke:st?col:"#2c4a5e","stroke-width":2}));
-    const mark=st==="DANGEROUS"?"▲":st==="REVIEW"?"?":st==="SAFE"?"✓":st==="JUDGING"?"…":"";
-    if(mark)gg.append(sv("text",{x:p.x,y:p.y+4,"text-anchor":"middle",style:"fill:#0b1016;font-weight:700;font-size:12px"},mark));
-    const right=Math.cos(p.a)>=0.2, left=Math.cos(p.a)<=-0.2;
-    const lab=p.g.label+" · "+p.g.files.length;
-    const tx=right?p.x+20:left?p.x-20:p.x, ty=(right||left)?p.y+4:(Math.sin(p.a)<0?p.y-22:p.y+30);
-    gg.append(sv("text",{x:tx,y:ty,"text-anchor":right?"start":left?"end":"middle"},lab));
-    gg.onclick=()=>{selected="group:"+p.g.key;render()};
-    m.append(gg);
+  for(const g of groupsOf(s)){
+    const box=el("div","grp "+(g.status||""));
+    const h=el("h3",""); h.append(el("span","",g.label+" · "+g.files.length));
+    if(g.status&&g.status!=="SAFE")h.append(el("span","st "+g.status+"-c",LABEL[g.status]));
+    box.append(h);
+    const wrap=el("div","files");
+    for(const f of [...g.files].sort((a,b)=>(RANK[latestStatus(b)]||0)-(RANK[latestStatus(a)]||0)||a.path.localeCompare(b.path))){
+      const st=latestStatus(f), c=el("div","cell "+(st||"")+(selected===(f.change_id||"file:"+f.path)?" sel":""),f.path.split("/").pop());
+      c.title=f.path+(st?" — "+LABEL[st]:" — unchanged");
+      c.onclick=()=>{selected=f.change_id||"file:"+f.path;render()};
+      wrap.append(c);
+    }
+    box.append(wrap); m.append(box);
   }
 }
 
 function renderDetail(s){
   const d=$("detail"); d.replaceChildren();
-  if(selected&&selected.startsWith("group:")){
-    const g=groupsOf(s).find(x=>"group:"+x.key===selected);
-    if(g){
-      const st=g.status;
-      const h=el("p",""); h.append(el("b",(st||"")+"-c",st?LABEL[st]:"– UNCHANGED"),document.createTextNode("  "+g.label+" · "+g.files.length+" files")); d.append(h);
-      const order=[...g.files].sort((a,b)=>(RANK[latestStatus(b)]||0)-(RANK[latestStatus(a)]||0)||a.path.localeCompare(b.path));
-      for(const f of order){
-        const fs=latestStatus(f), r=el("div","row "+(fs||""));
-        r.style.gridTemplateColumns="150px 1fr";
-        r.append(el("div",(fs||"")+"-c",fs?LABEL[fs]:"– unchanged"),el("div","",f.path+(f.action&&fs?" — "+(ACTION[f.action]||f.action):"")));
-        if(f.change_id){r.onclick=()=>{selected=f.change_id;render()}}
-        d.append(r);
-      }
-      return;
-    }
-  }
   const it=s.timeline.find(x=>x.change_id===selected);
-  if(!it&&selected&&selected.startsWith("file:")){d.append(el("p","empty",selected.slice(5)+" — no changes yet"));return}
-  if(!it){d.append(el("p","empty","Click a group or a timeline row"));return}
+  if(!it){
+    if(selected&&selected.startsWith("file:")){
+      d.append(el("p","title",selected.slice(5)),el("p","","No changes since the baseline was taken."));return}
+    const t=s.timeline[0];
+    d.append(el("p","empty",t?"Select a file or a timeline row to see why it was judged this way.":"Select a file to see its status. Nothing has changed yet."));return}
   const x=it.detail, key=it.verdict||"JUDGING";
-  const h=el("p",""); h.append(el("b",key+"-c",LABEL[key]||key),document.createTextNode("  "+it.path)); d.append(h);
+  const h=el("p","title"); h.append(el("span",key+"-c",LABEL[key]||key),document.createTextNode("  "+it.path)); d.append(h);
   d.append(el("p","",it.decided_by+" · "+(ACTION[it.action]||it.action)+(x.confidence?" · "+x.confidence+" confidence":"")));
-  d.append(el("h3","","Reason"),el("p","",x.reason||"—"));
-  d.append(el("h3","","Technique"),el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
-  d.append(el("h3","","Evidence"));
+  d.append(el("h4","","Reason"),el("p","",x.reason||"—"));
+  d.append(el("h4","","Technique"),el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
+  d.append(el("h4","","Evidence"));
   if(x.evidence&&x.evidence.length)d.append(el("pre","",x.evidence.map(e=>"hunk "+e.hunk_id+": "+e.text).join("\n")));else d.append(el("p","","—"));
-  d.append(el("h3","","Sources"));
+  d.append(el("h4","","Sources"));
   if(x.sources&&x.sources.length)for(const so of x.sources)d.append(el("p","",so.source_file+" § "+String(so.section||"").replace(/^#+\s*/,"")));else d.append(el("p","","—"));
 }
 
@@ -186,7 +188,7 @@ function render(){
   $("model").textContent=s.model;
   const c=s.counters;
   $("c_files").textContent=c.watched_files; $("c_today").textContent=c.changes_today;
-  $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds;
+  $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds+" s";
   banner(s); drawMap(s);
 
   const tl=$("timeline"); tl.replaceChildren();
@@ -207,6 +209,8 @@ function render(){
   }
 }
 
+$("auditbtn").onclick=()=>$("drawer").classList.toggle("open");
+$("auditclose").onclick=()=>$("drawer").classList.remove("open");
 async function poll(){
   try{const r=await fetch("/api/state",{cache:"no-store"}); state=await r.json(); render();}
   catch(e){const w=$("watcher"); w.textContent="dashboard lost the server"; w.className="w bad";}
