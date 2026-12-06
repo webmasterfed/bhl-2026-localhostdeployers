@@ -200,7 +200,7 @@ sequenceDiagram
             end
             LLM-->>J: submit_verdict
             J->>J: validate_verdict: evidence in hunk, sources seen, DANGEROUS needs evidence + source
-            Note over J: invalid: errors go back for one retry; invalid twice: REVIEW, ask_human
+            Note over J: invalid once: errors go back for one retry. Invalid twice: REVIEW, ask_human
             Note over J: Ollama down: REVIEW decided_by rules
         end
     end

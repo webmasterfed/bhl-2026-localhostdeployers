@@ -1,0 +1,3 @@
+httpx>=0.27     # Ollama client (the only runtime dependency)
+pytest>=8.0     # tests only
+# watchdog>=4.0 # optional: file events instead of 1 s polling in the watcher (see sensing/requirements.txt)
