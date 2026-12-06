@@ -5,6 +5,8 @@ colour + verdict first, then one line each for who decided, reason, evidence, so
 and the recommended action.
 """
 
+import re
+
 ICONS = {"SAFE": "🟢", "REVIEW": "🟡", "DANGEROUS": "🔴"}
 LEVEL_ICONS = {"green": "🟢", "yellow": "🟡", "red": "🔴"}
 
@@ -60,19 +62,58 @@ def format_action(action: dict) -> str:
     return kind or "none"
 
 
+def first_sentence(text: str, limit: int = 220) -> str:
+    """One sentence for 'What it means'."""
+    text = " ".join((text or "").split())
+    m = re.search(r"(?<=[.!?])\s", text)
+    out = text[: m.start()] if m else text
+    return out if len(out) <= limit else out[: limit - 1] + "…"
+
+
+def technique_of(v: dict) -> str:
+    ids = []
+    for s in v.get("sources") or []:
+        tid = s.get("technique_id")
+        if tid and tid not in ids:
+            ids.append(tid)
+    return ", ".join(ids) or "—"
+
+
+def format_score(v: dict) -> str:
+    score = v.get("classifier_score")
+    return f"{score:.2f}" if isinstance(score, (int, float)) else "—"
+
+
 def render_verdict(v: dict, path: str = None) -> str:
-    """Markdown card for one verdict. `path` comes from the alert, if known."""
-    icon = ICONS.get(v.get("verdict"), "⚪")
+    """Markdown card, same structure for SAFE / REVIEW / DANGEROUS."""
+    verdict = v.get("verdict", "?")
+    icon = ICONS.get(verdict, "⚪")
     target = path or v.get("change_id", "")
-    lines = [f"\n{icon} **{v.get('verdict', '?')}** · {v.get('confidence', '?')} confidence — `{target}`\n"]
-    lines.append(f"- **Decided by:** {format_decider(v)}")
-    lines.append(f"- **Reason:** {v.get('reason', '').strip()}")
-    for ev in v.get("evidence") or []:
-        lines.append(f"- **Evidence:** hunk {ev.get('hunk_id')} · `{shorten(ev.get('text', ''))}`")
+    out = [f"### {icon} {verdict} — `{target}`", "",
+           "| | |", "|---|---|",
+           f"| **Decided by** | {format_decider(v)} |",
+           f"| **Score** | {format_score(v)} |",
+           f"| **Technique** | {technique_of(v)} |",
+           "",
+           f"**What it means:** {first_sentence(v.get('reason', ''))}", ""]
+    ev = v.get("evidence") or []
+    if ev:
+        out.append("**Evidence**")
+        out.append("```")
+        out += [f"hunk {e.get('hunk_id')}: {shorten(e.get('text', ''))}" for e in ev]
+        out.append("```")
+    else:
+        out.append("**Evidence:** none")
     sources = v.get("sources") or []
-    lines.append("- **Sources:** " + ("; ".join(format_source(s) for s in sources) if sources else "none"))
-    lines.append(f"- **Recommended:** {format_action(v.get('recommended_action'))}")
-    return "\n".join(lines) + "\n\n"
+    if sources:
+        out.append("")
+        out.append("**Sources**")
+        out += [f"- `{s.get('source_file') or '?'}` § {(s.get('section') or '').lstrip('#').strip() or '—'}"
+                for s in sources]
+    else:
+        out += ["", "**Sources:** none"]
+    out += ["", f"**Recommended action:** {format_action(v.get('recommended_action'))}"]
+    return "\n".join(out) + "\n\n"
 
 
 def render_alert(level: str, title: str) -> str:

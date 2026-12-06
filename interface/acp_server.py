@@ -33,6 +33,13 @@ PERMISSION_OPTIONS = [
 ]
 
 
+COMMANDS = [
+    {"name": "watch", "description": "Watch the protected folder and judge every change (Stop to end)"},
+    {"name": "status", "description": "Pending / judged / reverted counts and watcher state"},
+    {"name": "report", "description": "Incident report built from the audit log"},
+]
+
+
 def load_config() -> dict:
     """Use P2's shared loader when it exists, otherwise read config.json."""
     try:
@@ -99,7 +106,16 @@ class AcpAgent:
         session = Session(f"sess_{uuid.uuid4().hex[:12]}", params.get("cwd", ""))
         self.sessions[session.id] = session
         log.info("new session %s (cwd=%s)", session.id, session.cwd)
+        # Air only accepts the command list after it has the session id: send it right after the answer.
+        asyncio.get_running_loop().call_later(0.2, lambda: asyncio.ensure_future(self._send_commands(session)))
         return {"sessionId": session.id}
+
+    async def _send_commands(self, session: Session) -> None:
+        try:
+            await self._update(session, {"sessionUpdate": "available_commands_update",
+                                         "availableCommands": COMMANDS})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("available_commands_update failed: %s", exc)
 
     # 3) The operator sent a message. We answer only when the turn is over.
     async def prompt(self, params: dict) -> dict:
@@ -175,6 +191,9 @@ class AcpAgent:
                 await self._flush_verdict(session, v)
                 await self._send_text(session, render_alert(event.get("level"), event.get("title")))
             return
+        if kind == "plan":
+            await self._send_plan(session, event.get("entries") or [])
+            return
         await self._flush_verdict(session)
 
         if kind == "text":
@@ -199,6 +218,15 @@ class AcpAgent:
             await self._update(session, update)
         else:
             log.warning("unknown brain event type: %s", kind)
+
+    async def _send_plan(self, session: Session, entries: list) -> None:
+        """ACP `plan` update: the live step list. Best effort: never breaks the turn."""
+        try:
+            await self._update(session, {"sessionUpdate": "plan", "entries": [
+                {"content": e.get("content", ""), "priority": "medium", "status": e.get("status", "pending")}
+                for e in entries]})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("plan update failed: %s", exc)
 
     async def _flush_verdict(self, session: Session, verdict: dict = None) -> None:
         v = verdict if verdict is not None else session.pending_verdict

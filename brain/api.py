@@ -11,6 +11,7 @@ from typing import Awaitable, Callable
 from brain import prompts
 from brain._config import load_config
 from brain.judge import judge_change
+from brain.plan import PlanTracker
 from brain.llm import LLMUnavailable, OllamaClient
 from brain.registry import Registry, RunContext, truncate_for_llm
 
@@ -131,8 +132,10 @@ class Brain:
 
     async def judge_and_act(self, change_id: str, emit: Emit, ask_permission: AskPermission) -> dict | None:
         ctx = RunContext()
+        ctx.plan = PlanTracker(emit)
         verdict = await judge_change(change_id, emit, ctx, registry=self.registry, llm=self.llm, config=self.config)
         if not verdict:
+            await ctx.plan.finish()
             return None
         change = ctx.changes[change_id]
         if change.get("status") in ("reverted", "accepted"):
@@ -140,12 +143,15 @@ class Brain:
             return verdict
         action = self._action_for(change, verdict)
         if not action:
+            await ctx.plan.finish()
             return verdict
         if (action["type"] == "accept" and verdict["verdict"] == "SAFE" and verdict["confidence"] == "high"
                 and self.config.get("auto_accept_ours")):
             await self._execute(change, {"type": "accept", "change_id": change_id}, emit)
         elif action["type"] != "accept" or verdict["verdict"] == "SAFE":
+            await ctx.plan.set("Ask operator", "in_progress")
             await self.offer_action(change, verdict, action, emit, ask_permission)
+        await ctx.plan.finish()
         return verdict
 
     # ---------------------------------------------------------------- handle_prompt
@@ -215,6 +221,24 @@ class Brain:
         else:
             action = {"type": "restore_file"}
         await self.offer_action(change, verdict, action, emit, ask_permission)
+
+    async def _report(self, emit: Emit) -> None:
+        """/report: write the incident report (Markdown) from the audit log and say where it is."""
+        def build() -> tuple[str, str]:
+            from datetime import datetime, timezone
+            from pathlib import Path
+            from sensing import export_audit, settings
+            text = export_audit.build_report()
+            out = Path(settings.get()["data_dir"]) / "reports" / f"audit_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.md"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8")
+            return text, str(out)
+        try:
+            text, out = await self._call(build)
+        except Exception as exc:  # noqa: BLE001
+            await emit({"type": "text", "text": f"⚠️ Report failed: {exc}\n"})
+            return
+        await emit({"type": "text", "text": f"📄 Incident report written to `{out}` ({len(text.splitlines())} lines).\n"})
 
     async def _status(self, emit: Emit) -> None:
         ctx = RunContext()
@@ -289,7 +313,11 @@ class Brain:
                     log.warning("reset_processing failed: %s", exc)
             await emit({"type": "text", "text": "👁 Watch mode started — polling for changes.\n"})
             last_hb = time.monotonic()
-            last_pending = None                 # heartbeat is sent only when the pending count changes
+            last_pending = None                 # heartbeat only when the pending count differs from the last one seen
+            try:
+                last_pending = (await self._call(self._tool, "get_status")).get("pending", 0)
+            except Exception:  # noqa: BLE001
+                pass
             while not cancelled.is_set():
                 busy = False
                 try:

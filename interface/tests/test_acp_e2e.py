@@ -80,7 +80,7 @@ class AcpEndToEnd(unittest.TestCase):
         self.assertEqual(s["bad_lines"], [], "something other than JSON reached stdout")
         kinds = {u["sessionUpdate"] for u in s["updates"]}
         self.assertTrue({"agent_message_chunk", "tool_call", "tool_call_update"} <= kinds)
-        self.assertIn("🔴 **DANGEROUS**", s["text"])
+        self.assertIn("🔴 DANGEROUS", s["text"])
         self.assertIn("Reverted", s["text"])
         perm = s["permissions"][0]
         self.assertEqual(perm["toolCall"]["content"][0]["type"], "diff")
@@ -116,6 +116,14 @@ class AcpEndToEnd(unittest.TestCase):
         for c in chunks:
             self.assertTrue(c.startswith("\n\n"), repr(c))
             self.assertFalse(c.startswith("\n\n\n"), repr(c))
+
+    def test_commands_are_advertised(self):
+        s = run("/watch", cancel_after=1.5)
+        cmds = [u for u in s["updates"] if u["sessionUpdate"] == "available_commands_update"]
+        self.assertEqual(len(cmds), 1)
+        names = {c["name"] for c in cmds[0]["availableCommands"]}
+        self.assertEqual(names, {"watch", "status", "report"})
+        self.assertEqual(s["bad_lines"], [])
 
 
 if __name__ == "__main__":

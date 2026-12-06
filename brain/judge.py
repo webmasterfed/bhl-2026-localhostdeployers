@@ -246,11 +246,16 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
     ctx.classifier_score = None
     ctx.classifier_pred = None
     ctx.agent_tool_calls = 0
+    plan = ctx.plan
+    if plan:
+        await plan.set("Read change", "in_progress")
     change = await registry.dispatch("get_change", {"change_id": change_id}, ctx, emit)
     if "error" in change:
         await emit({"type": "text", "text": f"Cannot judge {change_id}: {change['error']}\n"})
         return None
 
+    if plan:
+        await plan.set("Classify", "in_progress")
     verdict: dict | None = None
     errors: list[str] = []
     pred: dict | None = None
@@ -281,6 +286,8 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
                     log.warning("classifier verdict failed validation: %s", errors)
                     verdict = None
         if verdict is None and not errors:                                               # 3. agent
+            if plan:
+                await plan.set("Investigate", "in_progress")
             try:
                 errors = await _agent(change, pred, ctx, emit, registry, llm, config)
                 forced_kw = {"decided_by": "agent", "classifier_score": ctx.classifier_score}
@@ -290,6 +297,8 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
                 errors = [f"model unavailable: {exc}"]
                 forced_kw = {"decided_by": "rules", "classifier_score": ctx.classifier_score}
 
+    if plan:
+        await plan.set("Validate", "in_progress")
     if ctx.verdict is None:                      # not yet saved by submit_verdict
         forced = verdict is None
         if forced:                               # 4. invalid twice / model down -> REVIEW, ask the operator
@@ -307,6 +316,8 @@ async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, re
     assert saved is not None
     if change.get("status") in ("pending", "processing"):     # never reopen a reverted/accepted change
         registry.backend.set_change_status(change_id, "judged")
+    if plan:
+        await plan.set("Validate", "completed")
     await emit({"type": "verdict", "verdict": saved})
     await emit({"type": "alert", "level": LEVEL[saved["verdict"]],
                 "title": f"{saved['verdict']}: {change['path']}", "verdict_id": saved["verdict_id"]})

@@ -40,6 +40,7 @@ class RunContext:
     agent_tool_calls: int = 0                                      # tool calls the agent made (not submit_verdict)
     verdict: dict | None = None                                    # saved verdict, if submit_verdict succeeded
     last_error: list[str] = field(default_factory=list)
+    plan: Any = None                                               # brain.plan.PlanTracker (live step list), optional
 
     def observe(self, tool: str, result: Any) -> None:
         if not isinstance(result, dict) or "error" in result:
@@ -85,16 +86,16 @@ SUBMIT_VERDICT_SPEC = {
 }
 
 _TITLES: dict[str, tuple[Callable[[dict], str], str]] = {
-    "list_pending_changes": (lambda a: "Checking pending changes", "read"),
+    "list_pending_changes": (lambda a: "Checking for new changes", "read"),
     "get_change": (lambda a: f"Reading change {a.get('change_id', '?')}", "read"),
-    "get_file_history": (lambda a: f"Reading history of {a.get('path', '?')}", "read"),
+    "get_file_history": (lambda a: f"Checking history of {a.get('path', '?')}", "read"),
     "get_status": (lambda a: "Checking watcher status", "read"),
-    "get_change_notes": (lambda a: "Checking change notes" + (f" for {a['path']}" if a.get("path") else ""), "read"),
-    "get_related_changes": (lambda a: f"Looking for changes around {a.get('change_id', '?')}", "read"),
-    "search_playbooks": (lambda a: f"Searching playbooks: {str(a.get('query', ''))[:60]}", "search"),
-    "get_technique": (lambda a: f"Looking up technique {a.get('technique_id', '?')}", "search"),
-    "classify_change": (lambda a: f"Scoring {a.get('change_id', '?')} with the trained classifier", "think"),
-    "submit_verdict": (lambda a: f"Submitting verdict for {a.get('change_id', '?')}", "other"),
+    "get_change_notes": (lambda a: "Reading change notes", "read"),
+    "get_related_changes": (lambda a: "Checking related changes", "search"),
+    "search_playbooks": (lambda a: "Searching runbooks", "search"),
+    "get_technique": (lambda a: f"Looking up {a.get('technique_id', 'technique')}", "search"),
+    "classify_change": (lambda a: "Scoring lines with classifier", "think"),
+    "submit_verdict": (lambda a: "Recording verdict", "other"),
 }
 
 
@@ -117,7 +118,7 @@ def summarize(tool: str, result: Any) -> str:
                 f"file changed {result.get('file_changed_before', 0)}x before")
     if tool == "search_playbooks":
         r = result.get("results", [])
-        return f"{len(r)} result(s)" + (f", top: {r[0].get('technique_id') or r[0]['section']}" if r else "")
+        return f"{len(r)} runbook section(s)" + (f", top: {r[0].get('technique_id') or r[0]['section']}" if r else "")
     if tool == "get_technique":
         return f"{result.get('technique_id')} {result.get('name', '')}".strip()
     if tool == "get_file_history":
