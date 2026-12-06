@@ -226,3 +226,6 @@ __marimo__/
 /data/
 .DS_Store
 .idea/
+
+# Local tool config (not part of the project)
+.mcp.json
