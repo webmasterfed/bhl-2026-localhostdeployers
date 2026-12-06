@@ -171,10 +171,10 @@ def arrow(slide, x1, y1, x2, y2, color=SLATE, both=False, width=1.75):
 def s1_title(prs):
     s = new_slide(prs, True, None, (
         "Hi, we are team localhostdeployers. This is Aegis: an offline AI agent that answers one question "
-        "during a cyberattack: was this file change ours or theirs?"))
+        "during a cyberattack: is this file change safe, or an attack?"))
     text(s, 0.8, 1.5, 8, 0.4, "BHL 2026  ·  AI TRACK", size=14, color=MUTED, bold=True)
     text(s, 0.8, 1.95, 11.5, 1.3, "Aegis", size=72, color=WHITE, bold=True, font=HEAD, name="Deck title")
-    text(s, 0.8, 3.3, 11.5, 0.8, "Was this change ours or theirs?", size=32, color=WHITE, italic=True)
+    text(s, 0.8, 3.3, 11.5, 0.8, "Is this file change safe?", size=32, color=WHITE, italic=True)
     text(s, 0.8, 4.15, 11.5, 0.5, "An offline AI agent that guards critical files during a cyberattack",
          size=18, color=MUTED)
     x = 0.8
@@ -201,18 +201,18 @@ def s2_problem(prs):
         text(s, x + 0.4, 3.35, 3.1, 0.5, head, size=22, color=INK, bold=True, font=HEAD)
         text(s, x + 0.4, 3.9, 3.1, 1.2, body, size=16, color=SLATE)
     text(s, 0.6, 5.75, 12.13, 0.6,
-         [[("Which changes are ours, and which are theirs?", {"italic": True})]],
+         [[("Which changes are safe, and which are an attack?", {"italic": True})]],
          size=24, color=INK, bold=True)
 
 
 def s3_solution(prs):
     s = new_slide(prs, False, "One verdict for every change", (
-        "Aegis watches critical files. When something changes, it compares the change with the team's own "
-        "change notes and with security knowledge: our runbooks and MITRE ATT&CK. Then it gives a verdict: "
-        "ours, unexplained or theirs, with evidence and sources. If it is theirs, the operator approves and "
+        "Aegis watches critical files. When something changes, a trained classifier scores every changed line; "
+        "unclear cases go to a local agent that checks our runbooks and MITRE ATT&CK. Then it gives a verdict: "
+        "safe, review or dangerous, with evidence and sources. If it is dangerous, the operator approves and "
         "only the attacker's lines are reverted."))
     steps = [("1", "Detect", "Watcher sees a file change"),
-             ("2", "Compare", "with the team's change notes"),
+             ("2", "Score", "classifier + local agent"),
              ("3", "Look up", "runbooks + MITRE ATT&CK")]
     for i, (n, head, body) in enumerate(steps):
         x = 0.6 + i * 3.1
@@ -235,11 +235,11 @@ def s3_solution(prs):
 
 def s4_demo(prs):
     s = new_slide(prs, True, "Live demo, Wi-Fi off", (
-        "Demo, Wi-Fi off. Step 1: Marek changes the web port and writes a note: green, ours. "
-        "Step 3: the attacker adds an SSH key: red, theirs, with the exact runbook section cited. "
+        "Demo, Wi-Fi off. Step 1: Marek changes the web port: green, safe. "
+        "Step 3: the attacker adds an SSH key: red, dangerous, with the exact runbook section cited. "
         "I approve, and only that one line is removed. Step 7: ransomware encrypts a document: red, "
         "the file is restored from backup. If the live demo fails, play the backup video."))
-    rows = [("1", "Marek changes the port, writes a note", "SAFE", GREEN, WHITE, "accepted"),
+    rows = [("1", "Marek changes the web port", "SAFE", GREEN, WHITE, "accepted"),
             ("3", "Attacker adds an SSH key", "DANGEROUS", RED, WHITE, "1 line reverted"),
             ("7", "Ransomware encrypts a document", "DANGEROUS", RED, WHITE, "restored from backup")]
     for i, (n, what, v, fill, fg, result) in enumerate(rows):
@@ -263,7 +263,7 @@ def s5_architecture(prs):
         "Architecture. Everything in purple is plain code that runs all the time and costs almost nothing. "
         "The watcher spots changes; the agent loop asks the local model and runs tools: diff, search, revert. "
         "The model, in orange, wakes up only on a trigger. The operator talks to it through ACP inside "
-        "JetBrains Air. All data stays local: files, change notes, backups, the audit database and playbooks."))
+        "JetBrains Air. All data stays local: files, backups, the audit database and playbooks."))
     # operator
     op = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 4.92, 1.45, 3.5, 0.7, fill=WHITE, line=INK, radius=0.15,
                name="Operator")
@@ -288,7 +288,7 @@ def s5_architecture(prs):
     arrow(s, 8.44, 3.86, 8.82, 3.86, both=True)          # loop <-> tools
     arrow(s, 6.67, 4.2, 6.67, 4.44, both=True)           # loop <-> LLM
     arrow(s, 6.67, 5.42, 6.67, 5.66, both=True)          # agent <-> data
-    data = [("Files", "watched folder"), ("Change notes", "what the team did"), ("Backups", "clean copies"),
+    data = [("Files", "watched folder"), ("Models", "classifier + Ollama"), ("Backups", "clean copies"),
             ("Database", "alerts, audit log"), ("Playbooks", "MITRE, runbooks")]
     for i, (head, sub) in enumerate(data):
         d = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 0.6 + i * 2.47, 5.68, 2.23, 0.72, fill=CARD, line=MUTED,
@@ -305,7 +305,7 @@ def s5_architecture(prs):
 def s6_trust(prs):
     s = new_slide(prs, False, "Why you can trust the verdict", (
         "Why trust it? First, validated citations: every evidence line must appear in the diff, every source "
-        "must come from our tools, otherwise the verdict is downgraded to unexplained. Second, nothing changes "
+        "must come from our tools, otherwise the verdict is downgraded to review. Second, nothing changes "
         "without the operator's approval and a before/after diff. Third, a backup before every action. "
         "Fourth, a black box: every model call and tool call is logged with its arguments."))
     cards = [("✓", GREEN, "Validated citations",
@@ -367,8 +367,8 @@ def s8_data(prs):
 
 def s9_close(prs):
     s = new_slide(prs, True, None, (
-        "Ours or theirs: answered offline, in seconds, with sources. Thank you, we are happy to take questions."))
-    text(s, 0.8, 1.9, 11.7, 1.2, "Ours or theirs?", size=60, color=WHITE, bold=True, font=HEAD,
+        "Safe or an attack: answered offline, in seconds, with sources. Thank you, we are happy to take questions."))
+    text(s, 0.8, 1.9, 11.7, 1.2, "Safe or attack?", size=60, color=WHITE, bold=True, font=HEAD,
          name="Closing title")
     text(s, 0.8, 3.15, 11.7, 0.7, "Answered offline, in seconds, with sources", size=28, color=MUTED, italic=True)
     x = 0.8
@@ -382,7 +382,7 @@ def s9_close(prs):
 def build(out: Path = OUT) -> Path:
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
-    prs.core_properties.title = "Aegis: was this change ours or theirs?"
+    prs.core_properties.title = "Aegis: is this file change safe?"
     prs.core_properties.author = "Team localhostdeployers"
     for make in (s1_title, s2_problem, s3_solution, s4_demo, s5_architecture, s6_trust, s7_laptop, s8_data,
                  s9_close):

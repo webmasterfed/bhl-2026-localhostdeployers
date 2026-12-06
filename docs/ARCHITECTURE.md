@@ -28,7 +28,7 @@ wakes up only when the watcher detects a change.
 
 Local data (offline):
   Files            demo/protected/              watched folder
-  Change notes     demo/change_notes.md         what the team says it did
+  Change notes     demo/change_notes.md         optional, not used by verdicts
   Backups          data/backups/                clean copies (before every revert)
   Database         data/app.db                  changes, verdicts, audit log (black box)
   Playbooks        knowledge/data/index.db      MITRE ATT&CK + own runbooks (FTS5)
@@ -38,23 +38,26 @@ Local data (offline):
 |---|---|---|
 | `interface/` | P1 | ACP server for JetBrains Air: chat, `/watch` mode, permission prompts with before/after diff |
 | `sensing/` | P2 | Watcher, SQLite DB, backups, diff hunks, revert/restore actions |
-| `brain/` | P3 | Agent loop, prompts, verdict validation |
-| `knowledge/` | P4 | Change notes, runbooks, MITRE index, demo scenario |
+| `brain/` | P3 | Hybrid judge (rules, classifier, agent), prompts, verdict validation |
+| `knowledge/` | P4 | Runbooks, MITRE index, demo scenario (change notes optional) |
+| `dashboard/` | – | Read-only situation-room web page (`python -m dashboard`, a third process) |
 
 ## Data flow for one change
 
 1. **Detect.** The watcher sees a modified file in `demo/protected/`. It stores a change event with diff hunks,
    hashes, entropy and a backup id in `data/app.db` (status `pending`). The watcher has no LLM.
-2. **Investigate.** In `/watch` mode the agent picks up pending changes and calls tools:
-   - `get_change`: the diff hunks
-   - `get_change_notes(path=…)`: did someone from the team announce this change?
-   - `search_playbooks(query)` / `get_technique(id)`: what do our runbooks and MITRE say?
-3. **Judge.** The LLM calls `submit_verdict` with a verdict (`SAFE` / `REVIEW` / `DANGEROUS`), evidence lines,
-   matched note ids, sources and a recommended action.
+2. **Triage.** In `/watch` mode the agent picks up pending changes. Code decides the easy cases first:
+   - a file that looks encrypted is `DANGEROUS` (T1486) by rule,
+   - a trained classifier scores every changed line: at or above 0.85 `DANGEROUS`, at or below 0.15 `SAFE`
+     (the LLM only writes the explanation).
+3. **Investigate (middle band only).** A tool-calling agent uses `search_playbooks`, `get_technique`,
+   `get_file_history` and `get_related_changes` (at most once), then calls `submit_verdict` with a verdict
+   (`SAFE` / `REVIEW` / `DANGEROUS`), evidence lines, sources and a recommended action. Loop guards (a repeated call,
+   a step limit, a time budget) force a final submit, otherwise the verdict is `REVIEW`.
 4. **Validate (anti-hallucination).** Code checks the verdict before saving it:
    - every evidence line must appear verbatim in the hunks,
    - every source must have been returned by a knowledge tool in this run,
-   - every note id must exist.
+   - hunk ids must exist, and `DANGEROUS` needs evidence plus a source.
 
    If any check fails, the verdict becomes `REVIEW` with the action `ask_human`.
 5. **Alert.** Air shows a verdict card: green, yellow or red, with the reason and citations (`file › section`).
@@ -68,7 +71,7 @@ Local data (offline):
 - **Two processes, one SQLite file.** The watcher keeps running if the agent crashes. There are no sockets or HTTP,
   so nothing is listening on the network.
 - **Hunk-level revert.** The attacker's line is removed and the team's legitimate edits in the same file are kept.
-- **Change notes as ground truth for "ours".** A cheap, human-readable signal that works without any network.
+- **Content, not claims.** Verdicts depend on what the lines do, never on who says they made the change, so a forged note cannot make an attack look safe.
 - **Knowledge as tools, not training.** The LLM looks things up and must cite them. A new runbook is one `.md` file
   plus an offline rebuild, and a new tool is one dict in a `TOOLS` list.
 - **Small local model** (`qwen3.5:4b` via Ollama), sized for an i5 / 16 GB laptop. It runs on the CPU, and a small

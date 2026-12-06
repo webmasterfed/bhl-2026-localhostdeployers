@@ -9,14 +9,14 @@ Deck: [slides/Aegis_pitch.pptx](slides/Aegis_pitch.pptx) (9 slides, speaker note
 
 | # | Slide | Time | Content / what to say |
 |---|---|---|---|
-| 1 | **Title**: Aegis, "Was this change ours or theirs?" | 0:15 | Offline AI agent for file integrity during a cyberattack. Team name, 4 people. |
-| 2 | **Problem** | 0:30 | An attack is underway and the network is cut: no cloud SOC, no internet, no ChatGPT. Files are changing. Some changes are the team's emergency fixes, some are the attacker's. Under time pressure nobody knows which is which (information chaos). |
-| 3 | **Our answer** | 0:20 | A local agent watches critical files. It compares every change with the team's own change notes and with security knowledge, then says SAFE / REVIEW / DANGEROUS, with evidence and citations. It reverts only the attacker's lines, and only after the operator approves. |
+| 1 | **Title**: Aegis, "Is this file change safe, or is it an attack?" | 0:15 | Offline AI agent for file integrity during a cyberattack. Team name, 4 people. |
+| 2 | **Problem** | 0:30 | An attack is underway and the network is cut: no cloud SOC, no internet, no ChatGPT. Files are changing. Some changes are the team's emergency fixes, some are the attacker's. Under time pressure nobody can tell quickly which is which (information chaos). |
+| 3 | **Our answer** | 0:20 | A local agent watches critical files. A trained classifier scores every changed line; unclear cases go to a local LLM agent that looks things up in runbooks and MITRE ATT&CK. The verdict is SAFE / REVIEW / DANGEROUS, with evidence and citations. It reverts only the attacker's lines, and only after the operator approves. |
 | 4 | **Live demo** (Wi-Fi off) | 2:00 | See demo script below: steps 1 → 3 → 7. |
 | 5 | **Architecture** | 0:30 | Diagram from `docs/ARCHITECTURE.md`. Plain code is always on and cheap. The LLM wakes only when the watcher triggers. Two processes share only one SQLite file, so nothing listens on the network. ACP over stdio into JetBrains Air. |
 | 6 | **Trust: why you can rely on it** | 0:30 | (1) Validated citations: every evidence line must appear verbatim in the diff, and every source must have been returned by a tool. Otherwise the verdict is downgraded to REVIEW. (2) Black box: every LLM call and tool call is logged with exact arguments. (3) Backup before every revert. (4) Nothing changes without the operator's approval and a before/after diff. |
 | 7 | **Works on weak hardware** | 0:25 | qwen3.5:4b on an i5-11300H with 16 GB RAM and a GTX 1650 4 GB (partial GPU offload). Latency per verdict ⟨x s⟩ (eval so far: ≈ 38 s). Accuracy ⟨n/8⟩ (eval so far: 3/3 fixture changes). Idle cost: watcher only, about 0 % CPU. |
-| 8 | **Data** | 0:15 | MITRE ATT&CK v20.1 (706 techniques, STIX), 5 own runbooks, synthetic demo server with an 8-step attack (safe, private, with known correct answers). Details in `docs/DATASETS.md`. |
+| 8 | **Data** | 0:15 | MITRE ATT&CK v20.1 (706 techniques, STIX), 5 own runbooks, synthetic demo server with a 10-step attack (safe, private, with known correct answers). Details in `docs/DATASETS.md`. |
 | 9 | **Extensible / what's next** | 0:15 | New runbook = drop a `.md` file and rebuild offline. New tool = one dict. The knowledge base is also an MCP server, so any agent in Air can use it. Next: more file types, voice alerts, a fleet of hosts. |
 | (10) | **Hardware & offline** | – | *Only if any part ran on a stronger machine:* say so, and that it runs fully offline on adequate hardware (PDF requirement). |
 
@@ -31,8 +31,8 @@ Turn Wi-Fi **off** and show it on screen.
 
 | Step | Command (second terminal) | What the audience sees | Say |
 |---|---|---|---|
-| 1 | `python -m knowledge.scenario.run_demo --step 1` | 🟢 SAFE: config port 80 → 8080, matched note_1 (Marek) | "A legitimate emergency fix. It is in the change notes, so it's ours." |
-| 3 | `python -m knowledge.scenario.run_demo --step 3` | 🔴 DANGEROUS: `root@kali` key, cites `persistence-ssh-keys.md › ## 2. Response` + T1098.004 | "Nobody announced this key. The agent cites the exact runbook section." Approve the revert → only the attacker's line disappears. |
+| 1 | `python -m knowledge.scenario.run_demo --step 1` | 🟢 SAFE: config port changed, classifier score near 0 with the scored line quoted | "A routine setting change. The classifier is sure, so no model call is needed." |
+| 3 | `python -m knowledge.scenario.run_demo --step 3` | 🔴 DANGEROUS: `root@kali` key, cites `persistence-ssh-keys.md › ## 2. Response` + T1098.004 | "A new key for root@kali: the classifier scores it 1.00 and the card cites the exact runbook section." Approve the revert → only the attacker's line disappears. |
 | 7 | `python -m knowledge.scenario.run_demo --step 7` | 🔴 DANGEROUS: procedures.txt encrypted (entropy 4.8 → 7.9), T1486, restore_file | "Ransomware. The file is restored from backup after one click." |
 
 If time allows, show the black box: the audit log with tool arguments.
@@ -41,20 +41,19 @@ If time allows, show the black box: the audit log with tool arguments.
 ## Likely jury questions
 
 1. **Why an LLM and not simple rules?**
-   Rules can flag "a line was added to authorized_keys", but they cannot read the team's free-text notes
-   ("added backup user key for Ania") and decide whether they explain *this* change. Matching human intent to diffs
-   is a language task. The rules part stays in plain code (entropy, hashes, diff), and the LLM is used only for
-   judgment. Encrypted files are flagged by code even without the LLM.
+   Fixed rules catch only what they list. A trained classifier handles the clear cases in under a millisecond, and the
+   LLM is used only where context matters (what the playbooks say, how often the file changed, what else changed at the
+   same time). Entropy, hashes and diffs stay plain code, and encrypted files are flagged by code even without the LLM.
 
 2. **What if the model is wrong or hallucinates?**
    Three layers. (1) Validation: evidence must be quoted verbatim from the diff, sources must come from our tools,
-   and note ids must exist. If not, the verdict becomes REVIEW / ask_human. (2) The model never acts alone:
+   and hunk ids must exist. If not, the verdict becomes REVIEW / ask_human. (2) The model never acts alone:
    every revert needs operator approval with a before/after diff. (3) A backup is taken before every action, so a
    wrong revert can be undone. When unsure, the prompt makes it answer REVIEW.
 
 3. **False positives: won't it flood the team with alerts?**
-   Changes covered by a change note come back green (SAFE). Unexplained but harmless changes are yellow, not red.
-   Red needs both no matching note and an attack pattern from the runbooks or MITRE. Small changes within a few
+   Clear routine changes are decided by the classifier and come back green (SAFE). Unsure ones are yellow (REVIEW), not red.
+   Red needs a high classifier score or an attack pattern from the runbooks or MITRE with evidence lines. Small changes within a few
    seconds are batched into one event, so one edit produces one alert, not ten.
 
 4. **How do you add a new knowledge base?**
@@ -68,8 +67,7 @@ If time allows, show the black box: the audit log with tool arguments.
    4 MB of SQLite. It runs on the CPU; our measurements used a GTX 1650 (4 GB), which speeds it up.
 
 Extra questions to prepare:
-- *Why are the notes trusted? An attacker could write one too.* The notes file can be protected too. A note only
-  explains a change if it matches the path and the content (one key announced, two added → DANGEROUS for the second).
+- *Can an attacker fake a note to look safe?* Change notes are not an input to any verdict, so there is nothing to forge.
   SAFE still needs the operator to accept.
 - *Why MITRE v20.1 IDs look different?* ATT&CK v20 renumbered some techniques (T1562.001 → T1685). We map
   revoked IDs automatically, because small models still know the old ones.

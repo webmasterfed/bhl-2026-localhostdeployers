@@ -1,4 +1,4 @@
-# Aegis: "Was this change ours or theirs?"
+# Aegis: "Is this file change safe?"
 
 **An offline AI agent that watches files on a machine cut off from the internet, judges every change SAFE / REVIEW / DANGEROUS with cited sources, and restores files only after the operator approves, all inside JetBrains Air.**
 
@@ -6,7 +6,7 @@ A small always-on watcher records every change to the protected files. A trained
 
 ## 1. The problem
 
-During a cyberattack the network is often cut or untrusted: no cloud SOC, no web search, no hosted AI. Files keep changing, and some of the changes are the team's own emergency fixes while others are the attacker's (a new SSH key, a cron job that downloads code, logging switched off, a changed bank account, encrypted documents). The people on site have to tell them apart under time pressure, on a laptop, offline.
+During a cyberattack the network is often cut or untrusted: no cloud SOC, no web search, no hosted AI. Files keep changing, and some of the changes are the team's own emergency fixes while others are the attacker's (a new SSH key, a cron job that downloads code, logging switched off, a changed bank account, encrypted documents). The people on site have to decide quickly, on a laptop, offline, whether each change is safe, needs a look, or is an attack.
 
 Aegis runs entirely on that laptop. The model, the knowledge base and the data are local; the only network traffic is to `127.0.0.1` (Ollama).
 

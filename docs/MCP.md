@@ -8,7 +8,7 @@ This is the extension point suggested in the task PDF.
 |---|---|
 | `search_playbooks(query, k=3)` | Runbook sections and MITRE ATT&CK entries, each with `source_file` + `section` to cite |
 | `get_technique(technique_id)` | MITRE technique: name, description, mitigations (old revoked IDs map to new ones) |
-| `get_change_notes(since_minutes=120, path=null)` | What the team announced it changed |
+| `get_change_notes(since_minutes=120, path=null)` | What the team wrote down (optional; not used for verdicts) |
 
 - **Read-only.** No tool changes files.
 - **No network and no extra Python package.** It is plain JSON-RPC 2.0 over stdin/stdout, and logs go to stderr.
