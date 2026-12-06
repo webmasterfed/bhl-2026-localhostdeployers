@@ -285,3 +285,51 @@ def test_get_related_changes():
     assert "error" in reg.tools["get_related_changes"]["fn"](change_id="chg_999")
     # read-only: nothing changed status
     assert ft.get_change("chg_12")["status"] == "pending"
+
+
+# ------------------------------------------------------------------ agent loop guards
+class RecordingLLM(ScriptedLLM):
+    def __init__(self, *script):
+        super().__init__(*script)
+        self.tools_seen: list[list[str]] = []
+
+    async def chat(self, messages, tools=None):
+        self.tools_seen.append([t["function"]["name"] for t in (tools or [])])
+        return await super().chat(messages, tools)
+
+
+def test_repeated_identical_call_stops_the_investigation_and_forces_submit(monkeypatch):
+    scored(monkeypatch, 0.5)
+    search = call("search_playbooks", query="ssh")
+    llm = RecordingLLM(reply(search), reply(search), reply(call("submit_verdict", **agent_verdict())))
+    v, _ = run_judge("chg_12", llm)
+    assert v["decided_by"] == "agent" and v["verdict"] == "DANGEROUS"
+    assert len(llm.tools_seen) == 3 and llm.tools_seen[-1] == ["submit_verdict"]   # last call: only submit offered
+    assert tools_called().count("search_playbooks") == 1                           # the repeat was never executed
+
+
+def test_get_related_changes_only_once_per_verdict(monkeypatch):
+    scored(monkeypatch, 0.5)
+    rel1, rel2 = call("get_related_changes", change_id="chg_12"), call("get_related_changes", change_id="chg_12", window_minutes=5)
+    llm = RecordingLLM(reply(rel1), reply(rel2), reply(call("submit_verdict", **agent_verdict(
+        verdict="REVIEW", sources=[], recommended_action={"type": "ask_human"}))))
+    v, _ = run_judge("chg_12", llm)
+    assert tools_called().count("get_related_changes") == 1
+    assert v["verdict"] == "REVIEW" and llm.tools_seen[-1] == ["submit_verdict"]
+
+
+def test_time_budget_forces_submit_without_further_tools(monkeypatch):
+    scored(monkeypatch, 0.5)
+    review = agent_verdict(verdict="REVIEW", sources=[], recommended_action={"type": "ask_human"})
+    llm = RecordingLLM(reply(call("submit_verdict", **review)))
+    v, _ = run_judge("chg_12", llm, config={"agent_time_budget_seconds": 0})
+    assert v["verdict"] == "REVIEW" and v["decided_by"] == "agent" and llm.tools_seen == [["submit_verdict"]]
+
+
+def test_step_limit_forces_submit_and_an_invalid_forced_verdict_becomes_review(monkeypatch):
+    scored(monkeypatch, 0.5)
+    llm = RecordingLLM(reply(call("search_playbooks", query="ssh")), reply(call("get_technique", technique_id="T1098.004")),
+                       reply(call("submit_verdict", **agent_verdict(sources=[]))))     # DANGEROUS without a source
+    v, _ = run_judge("chg_12", llm, config={"max_agent_steps": 2})
+    assert llm.tools_seen[-1] == ["submit_verdict"]
+    assert v["verdict"] == "REVIEW" and v["recommended_action"] == {"type": "ask_human"}

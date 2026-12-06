@@ -71,7 +71,7 @@ Branches: `p1-interface`, `p2-sensing`, `p3-brain`, `p4-knowledge`. Never edit a
   "external_backup_dir": null
 }
 ```
-`decision_engine` is `"hybrid"` (§6a). Optional: `llm_explains` (default true), `explain_timeout_seconds` (default 20).
+`decision_engine` is `"hybrid"` (§6a). Optional: `llm_explains` (default true), `explain_timeout_seconds` (default 20). Agent loop guards: `max_agent_steps` (8) and `agent_time_budget_seconds` (default 45); on a repeated identical tool call, a second `get_related_changes`, or an exhausted budget the agent is forced to submit (only `submit_verdict` offered), otherwise REVIEW.
 All paths are relative to repo root. Load via `contracts/config.py` → `load_config() -> dict` (P2 writes it in the first hour; trivial).
 
 ## 3. Change event (Watcher → DB → Brain)

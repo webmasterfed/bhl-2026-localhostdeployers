@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import logging
 import re
 from typing import Awaitable, Callable
@@ -205,15 +206,42 @@ async def _classifier_decision(change: dict, pred: dict, ctx: RunContext, emit: 
     return None
 
 
+async def _force_submit(messages: list, ctx: RunContext, emit: Emit, registry: Registry, llm, step: int,
+                        errors: list[str]) -> list[str]:
+    """Last chance: only `submit_verdict` is offered. [] = a valid verdict was saved, else the errors (-> REVIEW)."""
+    messages.append({"role": "user", "content": "Stop investigating. Call submit_verdict now with what you already "
+                                                "have; if you cannot tell, submit REVIEW with recommended_action ask_human."})
+    resp = await _llm_call(llm, registry, messages, registry.ollama_tools(only=["submit_verdict"]), step)
+    for call in resp.tool_calls:
+        if call["name"] == "submit_verdict":
+            result = await registry.dispatch("submit_verdict", call["arguments"], ctx, emit)
+            if result.get("ok"):
+                return []
+            return list(result.get("errors", [])) or errors
+    return errors or ["model did not submit a verdict when asked to stop"]
+
+
 async def _agent(change: dict, pred: dict | None, ctx: RunContext, emit: Emit, registry: Registry, llm,
                  config: dict) -> list[str]:
-    """Tool-calling loop. Returns [] when submit_verdict saved a verdict (ctx.verdict), else the errors."""
+    """Tool-calling loop. Returns [] when submit_verdict saved a verdict (ctx.verdict), else the errors.
+
+    Loop guards: the same tool with the same arguments twice, a second get_related_changes, running past
+    `agent_time_budget_seconds` or past `max_agent_steps` all stop the investigation and force a final submit
+    (only submit_verdict offered); if that is invalid too the caller turns it into REVIEW."""
     messages = [{"role": "system", "content": prompts.AGENT_SYSTEM},
                 {"role": "user", "content": prompts.agent_user_message(change, pred)}]
     tools = registry.ollama_tools(only=AGENT_TOOLS)
-    failures, nudged, last_call, dups = 0, False, None, 0
+    max_steps = int(config.get("max_agent_steps", 8))
+    budget = float(config.get("agent_time_budget_seconds", 45))
+    t0 = time.monotonic()
+    failures, nudged = 0, False
+    seen_calls: set[tuple] = set()
+    related_used = False
+    stop = False
     errors: list[str] = []
-    for step in range(1, int(config.get("max_agent_steps", 8)) + 1):
+    for step in range(1, max_steps + 1):
+        if stop or time.monotonic() - t0 >= budget:
+            return await _force_submit(messages, ctx, emit, registry, llm, step, errors)
         resp = await _llm_call(llm, registry, messages, tools, step)
         messages.append({"role": "assistant", "content": "" if resp.tool_calls else resp.content,
                          **({"tool_calls": [{"function": {"name": c["name"], "arguments": c["arguments"]}}
@@ -225,28 +253,29 @@ async def _agent(change: dict, pred: dict | None, ctx: RunContext, emit: Emit, r
             messages.append({"role": "user", "content": "Call submit_verdict now with your verdict."})
             continue
         for call in resp.tool_calls:
-            key = (call["name"], json.dumps(call["arguments"], sort_keys=True, default=str))
-            if key == last_call and call["name"] != "submit_verdict":
-                dups += 1
-                messages.append({"role": "tool", "tool_name": call["name"],
-                                 "content": json.dumps({"error": "repeated identical call; call submit_verdict now"})})
+            name = call["name"]
+            key = (name, json.dumps(call["arguments"], sort_keys=True, default=str))
+            if name != "submit_verdict" and (key in seen_calls or (name == "get_related_changes" and related_used)):
+                stop = True            # a repeat (or a second related-changes lookup): enough investigation
+                messages.append({"role": "tool", "tool_name": name,
+                                 "content": json.dumps({"error": "already called; call submit_verdict now"})})
                 continue
-            last_call = key
-            if call["name"] != "submit_verdict":
+            seen_calls.add(key)
+            if name == "get_related_changes":
+                related_used = True
+            if name != "submit_verdict":
                 ctx.agent_tool_calls += 1
-            result = await registry.dispatch(call["name"], call["arguments"], ctx, emit)
-            messages.append({"role": "tool", "tool_name": call["name"],
+            result = await registry.dispatch(name, call["arguments"], ctx, emit)
+            messages.append({"role": "tool", "tool_name": name,
                              "content": json.dumps(truncate_for_llm(result), ensure_ascii=False, default=str)})
-            if call["name"] == "submit_verdict":
+            if name == "submit_verdict":
                 if result.get("ok"):
                     return []
                 failures += 1
                 errors = list(result.get("errors", []))
                 if failures >= MAX_SUBMIT_FAILURES:
                     return errors
-        if dups >= 2:
-            return errors or ["model repeated identical tool calls"]
-    return errors or ["max_agent_steps reached without a valid verdict"]
+    return await _force_submit(messages, ctx, emit, registry, llm, max_steps + 1, errors)
 
 
 async def judge_change(change_id: str, emit: Emit, ctx: RunContext | None, *, registry: Registry, llm,
