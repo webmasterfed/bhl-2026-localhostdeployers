@@ -2,139 +2,181 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Aegis — Situation room</title>
+<title>Aegis</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--bg:#1a1f25;--panel:#232a32;--line:#333b45;--text:#e8e2cf;--dim:#a9a596;
- --amber:#f2a900;--red:#ff4d2e;--redbg:#3a1c17;--green:#8fae5c}
+:root{--bg:#0b1016;--panel:#121a23;--line:#1d2a36;--line2:#2c4a5e;--text:#d6e2ee;--dim:#7f95a8;
+ --mint:#3ee6b0;--mintbg:#0f2a25;--red:#ff3b3b;--redtx:#ff5a5a;--redbg:#2b1216;--amber:#f5c04a;--amberbg:#2a2210}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
- font:16px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;letter-spacing:.01em}
-body{display:grid;grid-template-rows:auto auto 1fr;gap:14px;padding:14px 18px;max-height:100vh}
-.mono{font-family:Consolas,"Cascadia Mono",Menlo,"Courier New",monospace}
-header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header h1{margin:0;font-size:30px;font-weight:700;color:var(--amber);letter-spacing:.02em}
-.sp{flex:1}
-.pill{padding:5px 12px;border-radius:3px;border:1px solid var(--line);background:var(--panel);font-size:15px;white-space:nowrap;letter-spacing:.06em}
-.pill.ok{border-left:3px solid var(--green)}.pill.bad{border-left:3px solid var(--red);color:var(--red);font-weight:700}
-.pill.off{background:var(--amber);border-color:var(--amber);color:var(--bg);font-weight:700}
-.counters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.counter{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:3px;padding:10px 16px}
-.counter.danger{border-left-color:var(--red)}
-.counter b{display:block;font-size:40px;line-height:1.1;font-weight:700}.counter span{color:var(--dim);font-size:15px;letter-spacing:.06em}
-main{display:grid;grid-template-columns:1.1fr 1.4fr 1fr;gap:14px;min-height:0}
-section{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
-section h2{margin:0 0 8px;font-size:15px;color:var(--amber);font-weight:700;letter-spacing:.06em}
+ font:16px/1.4 Consolas,"Cascadia Mono",Menlo,"DejaVu Sans Mono","Courier New",monospace}
+body{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;padding:14px 18px;max-height:100vh}
+#hero{border:1px solid var(--mint);border-radius:2px;padding:18px 26px;display:flex;align-items:center;gap:24px;background:var(--mintbg)}
+#hero .big{font-size:52px;font-weight:700;letter-spacing:.28em;color:var(--mint);white-space:nowrap}
+#hero .sub{font-size:19px;color:var(--text);letter-spacing:.04em;flex:1;text-align:right;word-break:break-all}
+#hero.red{background:var(--redbg);border-color:var(--red)}#hero.red .big{color:var(--redtx);animation:pulse 2.8s ease-in-out infinite}
+#hero.amber{background:var(--amberbg);border-color:var(--amber)}#hero.amber .big{color:var(--amber)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#hero.red .big{animation:none}}
+#bar{display:flex;align-items:center;gap:26px;flex-wrap:wrap;border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:8px 16px;font-size:15px}
+#bar .k{color:var(--dim);letter-spacing:.06em}#bar b{font-size:20px;margin-left:8px;color:var(--text)}
+#bar .sp{flex:1}
+#bar .w.ok{color:var(--mint)}#bar .w.bad{color:var(--redtx);font-weight:700}
+.badge{border:1px solid var(--line2);border-radius:2px;padding:2px 10px;letter-spacing:.08em;font-size:14px;color:var(--mint)}
+main{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;min-height:0}
+.left{display:grid;grid-template-rows:1.5fr 1fr;gap:12px;min-height:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
+h2{margin:0 0 8px;font-size:14px;color:var(--dim);font-weight:400;letter-spacing:.14em;text-transform:uppercase}
 .scroll{overflow:auto;min-height:0;flex:1}
-.col{display:grid;grid-template-rows:1fr 1fr;gap:14px;min-height:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.tile{border:1px solid var(--line);border-left:3px solid var(--line);border-radius:2px;padding:8px 10px;background:var(--panel);overflow:hidden}
-.tile .ic{font-size:13px;font-weight:700;letter-spacing:.06em}.tile .nm{font-size:14px;word-break:break-all;margin-top:2px}.tile .lb{font-size:13px;margin-top:2px;color:var(--dim)}
-.tile.SAFE{border-left-color:var(--green)}.tile.SAFE .ic{color:var(--green)}
-.tile.REVIEW{border-left-color:var(--amber)}.tile.REVIEW .ic{color:var(--amber)}
-.tile.DANGEROUS{border-left-color:var(--red);background:var(--redbg)}.tile.DANGEROUS .ic{color:var(--red)}
-.tile.JUDGING .ic{color:var(--amber)}.tile.none .ic{color:var(--dim)}
-.row{display:grid;grid-template-columns:78px 1fr auto;gap:4px 10px;padding:8px 8px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
-.row:hover,.row.sel{background:#2b343e}
-.row.SAFE{border-left-color:var(--green)}.row.REVIEW{border-left-color:var(--amber)}.row.DANGEROUS{border-left-color:var(--red)}
-.row .t{color:var(--dim);font-size:14px}.row .f{word-break:break-all}
-.row .v{font-weight:700;white-space:nowrap;letter-spacing:.04em}.row .m{grid-column:2/4;color:var(--dim);font-size:14px}
-.SAFE-c{color:var(--green)}.REVIEW-c{color:var(--amber)}.DANGEROUS-c{color:var(--red)}.JUDGING-c{color:var(--amber)}
-.empty{color:var(--dim);text-align:center;padding:40px 10px;font-size:22px}
-.detail p{margin:6px 0}.detail h3{margin:12px 0 4px;font-size:14px;color:var(--amber);font-weight:700;letter-spacing:.06em}
-.detail code,.detail pre{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:4px 8px;word-break:break-all;white-space:pre-wrap}
-.detail pre{margin:4px 0}
-.alog div{font-size:13px;padding:3px 0;border-bottom:1px solid var(--line);word-break:break-all}.alog i{color:var(--dim);font-style:normal}
-.err{color:var(--amber);font-size:14px}
+#map{width:100%;height:100%;display:block}
+#map text{font-family:Consolas,"Cascadia Mono",Menlo,monospace;fill:var(--text);font-size:13px}
+#map .node{cursor:pointer}#map .node:hover circle{stroke-width:3}
+.legend{color:var(--dim);font-size:13px;letter-spacing:.04em;margin-top:6px}
+.row{display:grid;grid-template-columns:78px 1fr;gap:2px 12px;padding:9px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--line2);cursor:pointer}
+.row:hover,.row.sel{background:#182430}
+.row.SAFE{border-left-color:var(--mint)}.row.REVIEW{border-left-color:var(--amber)}.row.DANGEROUS{border-left-color:var(--red)}.row.JUDGING{border-left-color:var(--amber)}
+.row .t{color:var(--dim);font-size:14px;grid-row:1/3}
+.row .h{word-break:break-all}
+.row .m{color:var(--dim);font-size:14px}
+.SAFE-c{color:var(--mint)}.REVIEW-c{color:var(--amber)}.DANGEROUS-c{color:var(--redtx)}.JUDGING-c{color:var(--amber)}
+.empty{color:var(--dim);text-align:center;padding:36px 10px;font-size:20px;letter-spacing:.04em}
+.detail p{margin:5px 0}.detail h3{margin:11px 0 3px;font-size:13px;color:var(--dim);font-weight:400;letter-spacing:.14em;text-transform:uppercase}
+.detail pre{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:6px 8px;margin:4px 0;word-break:break-all;white-space:pre-wrap;font:inherit}
+details{border:1px solid var(--line);border-radius:2px;background:var(--panel);padding:6px 14px}
+summary{cursor:pointer;color:var(--dim);letter-spacing:.08em;font-size:14px}
+#audit{max-height:22vh;overflow:auto;margin-top:6px}
+#audit div{font-size:13px;padding:3px 0;border-bottom:1px solid var(--line);word-break:break-all}#audit i{color:var(--dim);font-style:normal}
 </style>
 </head>
 <body>
-<header>
-  <h1>Aegis</h1>
-  <div class="sp"></div>
-  <div class="pill" id="watcher">watcher …</div>
-  <div class="pill mono" id="model">model …</div>
-  <div class="pill off" id="offline">OFFLINE</div>
-</header>
-<div class="counters">
-  <div class="counter"><b id="c_files">–</b><span>watched files</span></div>
-  <div class="counter"><b id="c_today">–</b><span>changes today</span></div>
-  <div class="counter danger"><b id="c_danger" class="DANGEROUS-c">–</b><span>dangerous blocked</span></div>
-  <div class="counter"><b id="c_avg">–</b><span>avg seconds per verdict</span></div>
+<div id="hero"><div class="big" id="h_big">…</div><div class="sub" id="h_sub"></div></div>
+<div id="bar">
+  <span class="k">files<b id="c_files">–</b></span>
+  <span class="k">changes today<b id="c_today">–</b></span>
+  <span class="k">dangerous blocked<b id="c_danger" class="DANGEROUS-c">–</b></span>
+  <span class="k">avg s / verdict<b id="c_avg">–</b></span>
+  <span class="sp"></span>
+  <span class="w" id="watcher">watcher …</span>
+  <span id="model" class="k"></span>
+  <span class="badge">OFFLINE</span>
 </div>
 <main>
-  <section><h2>Protected files</h2><div class="scroll"><div class="grid" id="files"></div></div></section>
-  <section><h2>Live timeline</h2><div class="scroll" id="timeline"></div></section>
-  <div class="col">
-    <section><h2>Detail</h2><div class="scroll detail" id="detail"><div class="empty" style="font-size:16px">Click a timeline entry</div></div></section>
-    <section><h2>Audit log (last 20)</h2><div class="scroll alog mono" id="audit"></div></section>
+  <div class="left">
+    <section><h2>File map</h2><div class="scroll" style="overflow:hidden"><svg id="map" viewBox="0 0 560 420" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="legend">✓ safe &nbsp; ▲ dangerous &nbsp; ? review &nbsp; … judging &nbsp; ○ unchanged &nbsp;· click a node</div></section>
+    <section><h2>Detail</h2><div class="scroll detail" id="detail"></div></section>
   </div>
+  <section><h2>Timeline</h2><div class="scroll" id="timeline"></div></section>
 </main>
+<details id="auditbox"><summary>Show audit log</summary><div id="audit"></div></details>
 <script>
 "use strict";
-const ICON={SAFE:"✓ SAFE",REVIEW:"? REVIEW",DANGEROUS:"▲ DANGEROUS",JUDGING:"… JUDGING"};
+const WINDOW_MS=10*60*1000, NS="http://www.w3.org/2000/svg";
+const LABEL={SAFE:"✓ SAFE",REVIEW:"? REVIEW",DANGEROUS:"▲ DANGEROUS",JUDGING:"… JUDGING"};
+const WHAT={"T1098.004":"unknown SSH key","T1053.003":"scheduled job added","T1562.001":"logging disabled","T1685":"logging disabled",
+ "T1565.001":"data tampering","T1486":"files encrypted","T1557":"weakened TLS","T1556":"authentication weakened","T1098":"account change"};
+const ACTION={reverted:"Reverted · change removed",restored:"Restored from backup",accepted:"Accepted as new baseline",
+ kept:"Kept as is by operator",pending:"Awaiting operator approval in Air",judging:"Judging…"};
+const RESOLVED=["reverted","restored","accepted"];
 let state=null, selected=null;
 const $=id=>document.getElementById(id);
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function sv(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
 function hhmmss(ts){const d=new Date(ts);return isNaN(d)?"":d.toLocaleTimeString([], {hour12:false})}
+function what(it){const t=(it.detail.technique||[]).find(x=>WHAT[x]);
+  if(t)return WHAT[t];const r=(it.detail.reason||"").split(/(?<=[.!?])\s/)[0];return r.length>56?r.slice(0,55)+"…":r}
+function headline(it){
+  if(!it.verdict)return "Judging "+it.path.split("/").pop();
+  return it.verdict[0]+it.verdict.slice(1).toLowerCase()+" · "+what(it)+" · "+it.decided_by;
+}
+function colorOf(v){return v==="DANGEROUS"?"#ff3b3b":v==="REVIEW"?"#f5c04a":v==="SAFE"?"#3ee6b0":v==="JUDGING"?"#f5c04a":"#2c4a5e"}
+function latestStatus(f){if(f.action==="reverted"||f.action==="restored")return "SAFE";return f.verdict||(f.action==="judging"?"JUDGING":null)}
+
+function banner(s){
+  const now=Date.parse(s.now)||Date.now(), recent=it=>now-Date.parse(it.detected_at)<=WINDOW_MS;
+  const open=s.timeline.filter(it=>!RESOLVED.includes(it.action)&&it.verdict!=="SAFE");
+  const danger=open.filter(it=>it.verdict==="DANGEROUS");
+  const review=open.filter(it=>it.verdict==="REVIEW"&&recent(it));
+  const recovered=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&RESOLVED.includes(it.action)&&recent(it));
+  const hero=$("hero"), big=$("h_big"), sub=$("h_sub");
+  const fileSub=it=>it.path+" · "+((it.detail.technique||[])[0]||what(it));
+  if(danger.length&&danger.some(it=>recent(it)||it.action==="pending"||it.action==="judging")){
+    const it=danger.find(i=>recent(i)||i.action==="pending"||i.action==="judging");
+    hero.className="red";big.textContent="THREAT DETECTED";sub.textContent=fileSub(it)}
+  else if(review.length){hero.className="amber";big.textContent="REVIEW NEEDED";sub.textContent=fileSub(review[0])}
+  else if(recovered.length){hero.className="";big.textContent="RECOVERED";sub.textContent=recovered[0].path+" · "+recovered[0].action}
+  else{hero.className="";big.textContent="SYSTEM SECURE";sub.textContent=s.counters.watched_files+" files · offline · "+s.model}
+}
+
+function drawMap(s){
+  const m=$("map"); m.replaceChildren();
+  const cx=280, cy=205, R=150, files=s.files, n=files.length;
+  m.append(sv("circle",{cx,cy,r:R,fill:"none",stroke:"#2c4a5e","stroke-width":1,"stroke-dasharray":"5 6"}));
+  const pts=files.map((f,i)=>{const a=-Math.PI/2+2*Math.PI*i/Math.max(n,1);return{f,x:cx+R*Math.cos(a),y:cy+R*Math.sin(a),a}});
+  for(const p of pts){if(latestStatus(p.f)==="DANGEROUS")m.append(sv("line",{x1:cx,y1:cy,x2:p.x,y2:p.y,stroke:"#ff3b3b","stroke-width":2}))}
+  m.append(sv("rect",{x:cx-38,y:cy-38,width:76,height:76,fill:"#121a23",stroke:"#3ee6b0","stroke-width":2}));
+  m.append(sv("text",{x:cx,y:cy+5,"text-anchor":"middle","font-weight":"700",style:"fill:#3ee6b0;letter-spacing:.2em"},"AEGIS"));
+  for(const p of pts){
+    const st=latestStatus(p.f), col=colorOf(st), g=sv("g",{class:"node"});
+    g.append(sv("circle",{cx:p.x,cy:p.y,r:11,fill:st?col:"#0b1016",stroke:st?col:"#2c4a5e","stroke-width":2}));
+    const mark=st==="DANGEROUS"?"▲":st==="REVIEW"?"?":st==="SAFE"?"✓":st==="JUDGING"?"…":"";
+    if(mark)g.append(sv("text",{x:p.x,y:p.y+4,"text-anchor":"middle",style:"fill:#0b1016;font-weight:700;font-size:11px"},mark));
+    const right=Math.cos(p.a)>=0.2, left=Math.cos(p.a)<=-0.2;
+    const base=p.f.path.split("/").pop(), lab=base.length>20?base.slice(0,19)+"…":base;
+    const tx=right?p.x+17:left?p.x-17:p.x, ty=(right||left)?p.y+4:(Math.sin(p.a)<0?p.y-18:p.y+26);
+    g.append(sv("text",{x:tx,y:ty,"text-anchor":right?"start":left?"end":"middle"},lab));
+    g.append(sv("title",{},p.f.path));
+    g.onclick=()=>{selected=p.f.change_id?p.f.change_id:"file:"+p.f.path;render()};
+    m.append(g);
+  }
+}
+
+function renderDetail(s){
+  const d=$("detail"); d.replaceChildren();
+  const it=s.timeline.find(x=>x.change_id===selected);
+  if(!it&&selected&&selected.startsWith("file:")){d.append(el("p","empty",selected.slice(5)+" — no changes yet"));return}
+  if(!it){d.append(el("p","empty","Click a node or a timeline row"));return}
+  const x=it.detail, key=it.verdict||"JUDGING";
+  const h=el("p",""); h.append(el("b",key+"-c",LABEL[key]||key),document.createTextNode("  "+it.path)); d.append(h);
+  d.append(el("p","",it.decided_by+" · "+(ACTION[it.action]||it.action)+(x.confidence?" · "+x.confidence+" confidence":"")));
+  d.append(el("h3","","Reason"),el("p","",x.reason||"—"));
+  d.append(el("h3","","Technique"),el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
+  d.append(el("h3","","Evidence"));
+  if(x.evidence&&x.evidence.length)d.append(el("pre","",x.evidence.map(e=>"hunk "+e.hunk_id+": "+e.text).join("\n")));else d.append(el("p","","—"));
+  d.append(el("h3","","Sources"));
+  if(x.sources&&x.sources.length)for(const so of x.sources)d.append(el("p","",so.source_file+" § "+String(so.section||"").replace(/^#+\s*/,"")));else d.append(el("p","","—"));
+}
 
 function render(){
   const s=state; if(!s)return;
-  const w=$("watcher"); w.textContent=s.watcher_alive?"● watcher alive":"○ watcher DEAD"; w.className="pill "+(s.watcher_alive?"ok":"bad");
+  const w=$("watcher"); w.textContent=s.watcher_alive?"● watcher alive":"○ watcher DEAD"; w.className="w "+(s.watcher_alive?"ok":"bad");
   $("model").textContent=s.model;
   const c=s.counters;
   $("c_files").textContent=c.watched_files; $("c_today").textContent=c.changes_today;
   $("c_danger").textContent=c.dangerous_blocked; $("c_avg").textContent=c.avg_verdict_seconds==null?"–":c.avg_verdict_seconds;
-
-  const fg=$("files"); fg.replaceChildren();
-  if(!s.files.length) fg.append(el("div","empty",s.error||"No files yet"));
-  for(const f of s.files){
-    const key=f.verdict||(f.action==="judging"?"JUDGING":"none");
-    const t=el("div","tile "+key);
-    t.append(el("div","ic",ICON[key]||"– UNCHANGED"), el("div","nm mono",f.path));
-    const label=f.verdict?(f.action&&f.action!=="pending"?f.action:"awaiting operator"):(key==="JUDGING"?"judging…":"no change detected");
-    t.append(el("div","lb",label)); fg.append(t);
-  }
+  banner(s); drawMap(s);
 
   const tl=$("timeline"); tl.replaceChildren();
-  if(!s.timeline.length){
-    tl.append(el("div","empty","All quiet — watching "+c.watched_files+" files"));
-  }
+  if(!s.timeline.length)tl.append(el("div","empty","All quiet — watching "+c.watched_files+" files"));
   for(const it of s.timeline){
-    const key=it.verdict||"JUDGING";
-    const r=el("div","row "+(it.verdict||"")+(it.change_id===selected?" sel":""));
-    r.append(el("div","t mono",hhmmss(it.detected_at)), el("div","f mono",it.path),
-             el("div","v "+key+"-c",ICON[key]||key));
-    r.append(el("div","m",it.decided_by+"  →  "+it.action));
+    const r=el("div","row "+(it.verdict||"JUDGING")+(it.change_id===selected?" sel":""));
+    r.append(el("div","t",hhmmss(it.detected_at)),el("div","h "+(it.verdict||"JUDGING")+"-c",headline(it)),
+             el("div","m",it.path.split("/").pop()+" — "+(ACTION[it.action]||it.action)));
     r.onclick=()=>{selected=it.change_id;render()};
     tl.append(r);
   }
-
-  const d=$("detail"); d.replaceChildren();
-  const it=s.timeline.find(x=>x.change_id===selected);
-  if(!it){d.append(el("div","empty","Click a timeline entry")); d.firstChild.style.fontSize="16px";}
-  else{
-    const x=it.detail;
-    d.append(el("p","", (ICON[it.verdict||"JUDGING"]||"")+" — "+it.path));
-    d.append(el("p","", "Decided by "+it.decided_by+" · action: "+it.action+(x.confidence?" · "+x.confidence+" confidence":"")));
-    d.append(el("h3","","Reason"), el("p","",x.reason||"—"));
-    d.append(el("h3","","Technique"), el("p","",(x.technique&&x.technique.length)?x.technique.join(", "):"—"));
-    d.append(el("h3","","Evidence"));
-    if(x.evidence&&x.evidence.length){const pre=el("pre","mono",x.evidence.map(e=>"hunk "+e.hunk_id+": "+e.text).join("\n"));d.append(pre)}
-    else d.append(el("p","","—"));
-    d.append(el("h3","","Sources"));
-    if(x.sources&&x.sources.length) for(const so of x.sources) d.append(el("p","mono",so.source_file+" § "+String(so.section||"").replace(/^#+\s*/,"")));
-    else d.append(el("p","","—"));
-  }
+  renderDetail(s);
 
   const a=$("audit"); a.replaceChildren();
-  for(const r of s.audit){const row=el("div");row.append(el("i","",hhmmss(r.ts)+" "),document.createTextNode(r.actor+" · "+r.action+" "+r.summary));a.append(row)}
+  for(const r of s.audit){
+    if(r.action==="backup_created"&&/reason=periodic/.test(r.summary))continue;
+    const row=el("div");row.append(el("i","",hhmmss(r.ts)+" "),document.createTextNode(r.actor+" · "+r.action+" "+r.summary));a.append(row);
+  }
 }
 
 async function poll(){
-  try{
-    const r=await fetch("/api/state",{cache:"no-store"}); state=await r.json(); render();
-  }catch(e){ const w=$("watcher"); w.textContent="dashboard lost the server"; w.className="pill bad"; }
+  try{const r=await fetch("/api/state",{cache:"no-store"}); state=await r.json(); render();}
+  catch(e){const w=$("watcher"); w.textContent="dashboard lost the server"; w.className="w bad";}
 }
 poll(); setInterval(poll,2000);
 </script>
