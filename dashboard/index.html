@@ -106,7 +106,7 @@ const WHAT={"T1098.004":"unknown SSH key","T1053.003":"scheduled job added","T15
  "T1565.001":"data tampering","T1486":"files encrypted","T1557":"weakened TLS","T1556":"authentication weakened","T1098":"account change"};
 const ACTION={reverted:"Reverted · change removed",restored:"Restored from backup",accepted:"Accepted as new baseline",
  kept:"Kept as is by operator",pending:"Awaiting operator approval in Air",judging:"Analysing…"};
-const RESOLVED=["reverted","restored","accepted"];
+const RESOLVED=["reverted","restored","accepted"];  // accepted = the operator explicitly approved it
 const GROUPS=[["Remote access",["ssh"]],["Scheduled tasks",["cron","systemd"]],["App config",["app","web"]],
  ["Network",["system","network"]],["Finance",["finance"]],["Documents",["docs"]]];
 const RANK={DANGEROUS:4,REVIEW:3,JUDGING:2,SAFE:1};
@@ -123,14 +123,17 @@ function headline(it){
 function latestStatus(f){if(f.action==="reverted"||f.action==="restored")return "SAFE";return f.verdict||(f.action==="judging"?"JUDGING":null)}
 
 function banner(s){
+  // A DANGEROUS change stays a live threat until it is reverted/restored (or explicitly accepted),
+  // however old it is: kept / rejected / pending / awaiting approval all count as unresolved.
   const now=Date.parse(s.now)||Date.now(), recent=it=>now-Date.parse(it.detected_at)<=WINDOW_MS;
-  const open=s.timeline.filter(it=>!RESOLVED.includes(it.action)&&it.verdict!=="SAFE");
-  const danger=open.filter(it=>it.verdict==="DANGEROUS"&&(recent(it)||it.action==="pending"||it.action==="judging"));
-  const review=open.filter(it=>it.verdict==="REVIEW"&&recent(it));
-  const recovered=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&RESOLVED.includes(it.action)&&recent(it));
+  const unresolved=it=>!RESOLVED.includes(it.action);
+  const danger=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&unresolved(it));
+  const review=s.timeline.filter(it=>it.verdict==="REVIEW"&&unresolved(it)&&recent(it));
+  const recovered=s.timeline.filter(it=>it.verdict==="DANGEROUS"&&!unresolved(it)&&recent(it));
   const hero=$("hero"), big=$("h_big"), sub=$("h_sub");
   const fileSub=it=>it.path+" · "+((it.detail.technique||[])[0]||what(it));
-  if(danger.length){hero.className="red";big.textContent="THREAT DETECTED";sub.textContent=fileSub(danger[0])}
+  if(danger.length){hero.className="red";big.textContent="THREAT ACTIVE";
+    sub.textContent=fileSub(danger[0])+(danger.length>1?"  (+"+(danger.length-1)+" more)":"")}
   else if(review.length){hero.className="amber";big.textContent="REVIEW NEEDED";sub.textContent=fileSub(review[0])}
   else if(recovered.length){hero.className="";big.textContent="RECOVERED";sub.textContent=recovered[0].path+" · "+recovered[0].action}
   else{hero.className="";big.textContent="SYSTEM SECURE";sub.textContent=s.counters.watched_files+" files · offline · "+s.model}
