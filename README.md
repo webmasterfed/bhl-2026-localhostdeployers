@@ -2,7 +2,7 @@
 
 **An offline AI agent that watches files on a machine cut off from the internet, judges every change SAFE / REVIEW / DANGEROUS with cited sources, and restores files only after the operator approves, all inside JetBrains Air.**
 
-A small always-on watcher records every change to the protected files. A trained classifier scores each changed line; clear-cut changes are decided at once, uncertain ones go to a local LLM (Ollama, `qwen3.5:4b`) that looks things up in local runbooks and MITRE ATT&CK. Code validates every verdict (real evidence lines, real sources) before it is shown. The operator sees a short card with a diff and clicks Approve, Keep as is, or Reject; nothing is reverted without that click.
+A small always-on watcher records every change to the protected files. A trained classifier scores each changed line; clear-cut changes are decided at once, uncertain ones go to a local LLM (Ollama, `qwen3.5:4b`) that looks things up in local runbooks and MITRE ATT&CK. Code validates every verdict (real evidence lines, real sources) before it is shown. The operator sees a short card with a diff and clicks Approve, Keep as is, or Reject; nothing is reverted without that click. A separate read-only **situation room** web page (`python -m dashboard`) shows the state of all protected files on a second screen.
 
 ## 1. The problem
 
@@ -47,7 +47,7 @@ Change notes (`demo/change_notes.md`) are **not** an input to any verdict.
 
 ## 3. Architecture
 
-Two processes that share only a SQLite file and the protected files:
+Two working processes that share only a SQLite file and the protected files, plus an optional third (the read-only dashboard) that only reads that file:
 
 ```mermaid
 flowchart LR
@@ -74,6 +74,11 @@ flowchart LR
 
     KB[("knowledge/data/index.db<br/>runbooks + MITRE ATT&CK, FTS5")]
 
+    subgraph PC["Process C: python -m dashboard (read-only, 127.0.0.1:8765)"]
+        DASH["dashboard/<br/>/api/state + one HTML page"]
+    end
+    Browser["Browser<br/>situation room"]
+
     FS --> W
     W --> DB
     W --> BK
@@ -87,14 +92,17 @@ flowchart LR
     TL --> KB
     TL -- "revert / restore after approval" --> FS
     TL --> BK
+    DB -- "read-only" --> DASH
+    DASH --> Browser
 ```
 
 | Module | Folder | What it does |
 |---|---|---|
 | Watcher | `sensing/watcher.py`, `diffing.py`, `baseline.py` | Detects changes (polling every 1 s; file events if `watchdog` is installed), builds hunks and entropy, keeps known-good backups. |
 | Database and actions | `sensing/db.py`, `actions.py`, `backup.py` | All SQL, audit log, periodic DB backups; `preview`, `revert_hunks`, `restore_file`, `accept_change` (update the baseline so reverts are not re-detected). |
-| Interface | `interface/` | ACP over stdio for Air: verdict cards, diff and approval dialog, `/watch` loop. `run_agent.py` is the entry point. |
-| Brain | `brain/` | `judge.py` (routing), `validate.py`, `registry.py` (tool table and audit), `llm.py` (Ollama client), `api.py` (watch loop, permission flow, chat). |
+| Interface | `interface/` | ACP over stdio for Air: verdict cards (table layout), diff and approval dialog, live step list (ACP `plan`), slash commands (`available_commands`), `/watch` loop. `run_agent.py` is the entry point. |
+| Dashboard | `dashboard/` | Read-only situation room: stdlib `http.server`, one inline HTML page, `/api/state` built from `data/app.db` with `PRAGMA query_only`. No internet, no write endpoints. |
+| Brain | `brain/` | `judge.py` (routing), `validate.py`, `registry.py` (tool table and audit), `plan.py` (live step list), `llm.py` (Ollama client), `api.py` (watch loop, permission flow, chat, `/status`, `/report`). |
 | Classifier | `brain/classifier/` | Pure-Python logistic regression, `model.json`, model card. |
 | Knowledge | `knowledge/` | Runbooks, MITRE ATT&CK, FTS5 search tools, demo scenario; also an optional MCP server. |
 | Contracts | `contracts/` | `CONTRACTS.md` (the law), config loader, fixtures. |
@@ -134,7 +142,10 @@ py -3 -m venv .venv                                        # 1. virtual environm
 ollama pull qwen3.5:4b                                     # 3. the model (once, online)
 .\start_ollama.ps1                                         # 4. Ollama with GPU-friendly settings (flash attention, q8_0 KV cache)
 .venv\Scripts\python -m sensing.watcher                    # 5. the watcher (leave this terminal open)
+.venv\Scripts\python -m dashboard                          # 6. optional: the situation room, http://127.0.0.1:8765
 ```
+
+Steps 4 to 6 in one go: `.\start_demo.ps1` (starts Ollama, the watcher and the dashboard; it uses `venv` or `.venv`).
 
 macOS / Linux (the Ollama helper script is PowerShell-only; start `ollama serve` yourself):
 
@@ -168,7 +179,7 @@ The knowledge index (`knowledge/data/index.db`, MITRE ATT&CK v20.1 plus our runb
 
 | You type | What happens |
 |---|---|
-| `/watch` | Watch mode: the agent polls for new changes every 2 s, judges each one and streams a card. It runs until you press Cancel or choose "Reject and stop". |
+| `/watch` | Watch mode: the agent polls for new changes every 2 s, judges each one and streams a card. It runs until you press Cancel or choose "Reject and stop". A "watching, N pending" heartbeat appears at most every 5 minutes and only when the pending count changed. |
 | `What changed?` | Status line: pending, judged and reverted counts, last change, watcher alive or not. |
 | `judge chg_12` / `Is chg_12 safe?` | Judges that change now. |
 | `judge all pending` | Judges every pending change. |
@@ -199,7 +210,7 @@ Sources
 Recommended action: revert hunk 1
 ```
 
-Right after the card Air shows a **permission dialog** with a before/after diff and three buttons: **Approve** (run the action), **Keep as is** (do nothing, keep watching), **Reject and stop**. An agent verdict shows `Decided by: AI agent (N tool calls)`. A REVIEW verdict still offers to revert the flagged hunks; you decide. Ignoring the dialog for 10 minutes counts as a rejection. Reverts back up first, only the bad hunk is reverted (legitimate edits in the same file stay), and the watcher does not re-detect the revert.
+Tool calls have readable titles ("Scoring lines with classifier", "Searching runbooks", "Looking up T1098.004", "Checking related changes"). Right after the card Air shows a **permission dialog** with a before/after diff and three buttons: **Approve** (run the action), **Keep as is** (do nothing, keep watching), **Reject and stop**. An agent verdict shows `Decided by: AI agent (N tool calls)`. A REVIEW verdict still offers to revert the flagged hunks; you decide. Ignoring the dialog for 10 minutes counts as a rejection. Reverts back up first, only the bad hunk is reverted (legitimate edits in the same file stay), and the watcher does not re-detect the revert.
 
 ### Situation room (read-only dashboard)
 
@@ -207,17 +218,23 @@ Right after the card Air shows a **permission dialog** with a before/after diff 
 .venv\Scripts\python -m dashboard        # then open http://127.0.0.1:8765
 ```
 
-Shows watcher state, counters, one tile per protected file, a live timeline with detail panel and the audit tail. It only reads `data/app.db`, binds to 127.0.0.1, uses no internet and has no buttons: approvals happen only in Air. `.\start_demo.ps1` starts Ollama, the watcher and the dashboard in one go.
+A second screen for the audience or the operator, built for a 1080p projector (system fonts, nothing smaller than 14 px, no internet, no CDN). It polls `/api/state` every 2 s and only reads `data/app.db`; it binds to 127.0.0.1 and has no buttons that change anything (POST returns 405). **Approvals happen only in Air.**
+
+- **Banner:** SYSTEM SECURE (mint) with the file count, THREAT DETECTED (red, slow pulse that respects reduced-motion) with file and technique while a dangerous change is open or was seen in the last 10 minutes, REVIEW NEEDED (amber), or RECOVERED right after a revert.
+- **Status row:** files protected, changes today, dangerous blocked, average time to verdict, watcher alive or dead, model name, OFFLINE badge.
+- **File map:** every protected file as a named cell, grouped into six regions (Remote access, Scheduled tasks, App config, Network, Finance, Documents). Cell colour and border follow the latest verdict (a status key is shown above the map); a reverted file turns safe again. Click a file for its verdict.
+- **Timeline:** newest first, in plain words ("Dangerous · unknown SSH key · classifier 1.00", "Awaiting operator approval in Air", "Reverted · change removed", "AI agent · 5 tools") with a coloured left border; click a row, or a file, for reason, technique, evidence and sources.
+- **Audit log:** the "Audit log" button opens an overlay drawer (last 20 events, routine backups hidden) so the layout never moves.
 
 ## 8. Demo scenario
 
-`knowledge/scenario/run_demo.py` changes files in `demo/protected/` only (plain text, no malware, no network; the "encryption" is a local XOR). Ground truth: `knowledge/scenario/expected.json`.
+`demo/protected/` holds 41 harmless files in the six groups shown on the dashboard: the 6 core files the steps below change, plus 35 realistic filler files (sshd and ssh client config, cron and systemd units, app and nginx config, network and DNS settings, finance CSVs, runbooks). The scenario baseline in `knowledge/scenario/baseline/` mirrors all 41, so `--reset` restores the whole clean state. `knowledge/scenario/run_demo.py` changes files in `demo/protected/` only (plain text, no malware, no network; the "encryption" is a local XOR). Ground truth: `knowledge/scenario/expected.json`.
 
 ```powershell
 .venv\Scripts\python -m knowledge.scenario.run_demo --list       # the 10 steps
 .venv\Scripts\python -m knowledge.scenario.run_demo --step 3     # run one step
 .venv\Scripts\python -m knowledge.scenario.run_demo --reset      # restore the files (stop the watcher first)
-.venv\Scripts\python -m sensing.watcher --rebaseline             # after a reset: clean files = known-good
+.venv\Scripts\python -m sensing.watcher --rebaseline             # after a reset: clean files = known-good (this keeps running as the watcher; it does not exit)
 ```
 
 | Step | Change | Expected | Decided by |
@@ -240,7 +257,11 @@ Shows watcher state, counters, one tile per protected file, a live timeline with
 .venv\Scripts\python -m brain.eval_demo --all      # all 10 steps; writes brain/eval_results.md
 ```
 
-Unit tests (no model needed): `.venv\Scripts\python -m pytest -q` (163 tests).
+Unit tests (no model needed): `.venv\Scripts\python -m pytest -q brain/tests sensing/tests interface/tests dashboard` (173 tests).
+
+**Headless Air stand-in** for testing without Air: `python interface/test_client.py "/watch" --cancel-after 60 --answer approve` (answers: approve, reject, cancel). In Git Bash set `MSYS_NO_PATHCONV=1`, otherwise `/watch` is rewritten into a Windows path and sent as a chat message.
+
+**Clean demo state:** stop the watcher and dashboard, move `data/app.db` (and its `-wal`/`-shm`) aside, run `--reset`, then start the watcher again; a fresh database takes the baseline automatically.
 
 ## 9. Results
 
@@ -286,7 +307,7 @@ Three local sources, none fine-tuned into the LLM: MITRE ATT&CK Enterprise v20.1
 - **The agent can only call DANGEROUS on a line the classifier scored at 0.5 or higher**, otherwise it can only say REVIEW. That is deliberate (fewer false alarms) but means a change the classifier scores very low is accepted.
 - **We cannot attribute who made a change.** The system sees content, not the person or process; an attacker who writes an ordinary-looking line can get a low score.
 - **LLM explanations from a 4B model can be loose** (the verdict, action and evidence are validated; the free-text sentence is not fact-checked beyond a contradiction guard).
-- The agent path takes about a minute per change on this laptop; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
+- The agent path takes about a minute per change on this laptop and can take longer when other recent changes are in its look-back window (we saw it repeat the related-changes lookup and exceed two minutes); related changes can also push its verdict towards DANGEROUS; the watcher polls every 1 s unless `watchdog` is installed; tested on Windows only.
 - **Future work:** signed changes with a hardware key (so an approved change can be proven legitimate), process attribution (which program wrote the file), training on real incident data and an organisation's own change history, more techniques and runbooks (a new runbook is a `.md` file plus an index rebuild), and offering the knowledge tools to other agents through the included MCP server (`docs/MCP.md`).
 
 ## 13. Repository layout
@@ -299,13 +320,13 @@ config.json           shared settings (paths, thresholds, model)
 requirements.txt      Python dependencies
 config/               acp.json.example
 contracts/            CONTRACTS.md (the law), config loader, fixtures
-dashboard/            read-only situation-room web page (python -m dashboard)
+dashboard/            read-only situation-room web page (python -m dashboard): server, state builder, one HTML file, tests
 interface/            ACP server, verdict cards, approval dialog, test client
 sensing/              watcher, diffing, SQLite, backups, revert / restore, audit export
 brain/                judge (routing), validate, registry, LLM client, API, eval_demo
 brain/classifier/     trained classifier: dataset generator, features, model.json, MODEL_CARD.md
 knowledge/            runbooks, MITRE ATT&CK index, search tools, MCP server, demo scenario
-demo/protected/       the files the demo watches
+demo/protected/       the 41 files the demo watches, in six groups
 docs/                 PROJECT, ARCHITECTURE, DATASETS, GUIDE, PITCH, MCP, slides
 scripts/              prepare_offline.ps1 / .sh (one-time online setup)
 data/                 runtime only, not in git: app.db, backups, logs
