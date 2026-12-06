@@ -107,7 +107,10 @@ def test_classifier_low_is_safe_and_accepts():
     llm = ScriptedLLM(reply(content="Only the web port changed."))
     v, events = run_judge("chg_13", llm)
     assert v["verdict"] == "SAFE" and v["decided_by"] == "classifier" and v["classifier_score"] <= 0.15
-    assert v["recommended_action"] == {"type": "accept"} and v["sources"] == [] and v["evidence"] == []
+    assert v["recommended_action"] == {"type": "accept"} and v["sources"] == []
+    # evidence: the lowest-risk changed line of each hunk with its score (never "Evidence: none")
+    assert v["evidence"] and all({"hunk_id", "text", "score"} <= set(e) and e["score"] <= 0.15 for e in v["evidence"])
+    assert v["evidence"][0]["text"].strip() == "port: 80"
     assert v["reason"] == "Only the web port changed." and events[-1]["level"] == "green"
     assert "get_technique" not in tools_called()
 

@@ -39,6 +39,12 @@ class RenderTests(unittest.TestCase):
         self.assertIn("**What it means:** First sentence here.\n", card)
         self.assertNotIn("Second one", card)
 
+    def test_safe_card_quotes_the_scored_line_with_its_score(self):
+        card = render_verdict({**VERDICT, "verdict": "SAFE", "classifier_score": 0.01,
+                               "evidence": [{"hunk_id": 1, "text": "port: 8081", "score": 0.004}]})
+        self.assertIn("hunk 1 (score 0.00): port: 8081", card)
+        self.assertNotIn("Evidence:** none", card)
+
     def test_card_without_path_uses_change_id(self):
         self.assertIn("`chg_12`", render_verdict(VERDICT))
 

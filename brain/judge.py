@@ -103,6 +103,18 @@ def _evidence(pred: dict | None, min_p: float, limit: int = 4) -> list[dict]:
     return [{"hunk_id": hid, "text": text} for _p, hid, text in rows[:limit]]
 
 
+def _safe_evidence(pred: dict | None, limit: int = 4) -> list[dict]:
+    """For a classifier SAFE verdict: the lowest-risk changed line of each hunk (exact text) with its score,
+    so the card shows what was actually scored instead of 'Evidence: none'."""
+    out = []
+    for h in (pred or {}).get("hunks", []):
+        rows = [ln for ln in h.get("lines", []) if ln.get("text") and ln.get("p_malicious") is not None]
+        if h.get("hunk_id") is not None and rows:
+            ln = min(rows, key=lambda r: r["p_malicious"])
+            out.append({"hunk_id": h["hunk_id"], "text": ln["text"], "score": round(float(ln["p_malicious"]), 3)})
+    return out[:limit]
+
+
 def _changed_lines(pred: dict | None, change: dict, min_p: float, limit: int = 6) -> list[str]:
     ev = _evidence(pred, min_p, limit)
     if ev:
@@ -188,7 +200,7 @@ async def _classifier_decision(change: dict, pred: dict, ctx: RunContext, emit: 
     if p <= th["ours"]:
         return {"verdict": "SAFE", "confidence": "high" if p <= 0.03 else "medium",
                 "reason": await _explain(change, pred, "SAFE", None, "", {}, llm, registry, config),
-                "evidence": [], "sources": [], "recommended_action": {"type": "accept"},
+                "evidence": _safe_evidence(pred) if has_hunks else [], "sources": [], "recommended_action": {"type": "accept"},
                 "decided_by": "classifier", "classifier_score": p}
     return None
 

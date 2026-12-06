@@ -100,7 +100,8 @@ def render_verdict(v: dict, path: str = None) -> str:
     if ev:
         out.append("**Evidence**")
         out.append("```")
-        out += [f"hunk {e.get('hunk_id')}: {shorten(e.get('text', ''))}" for e in ev]
+        out += [f"hunk {e.get('hunk_id')}" + (f" (score {e['score']:.2f})" if isinstance(e.get("score"), (int, float)) else "")
+                + f": {shorten(e.get('text', ''))}" for e in ev]
         out.append("```")
     else:
         out.append("**Evidence:** none")
